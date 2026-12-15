@@ -292,8 +292,46 @@ check_plugin_order() {
   (( $#bad )) && fail plugin_order "${(j:; :)bad}" || ok plugin_order
 }
 
+check_fzf_once() {
+  (( $+commands[fzf] )) || { ok "fzf_once (skipped: no fzf)"; return }
+  local x=$(HOME=$(newhome) ZDOTDIR=$REPO zsh -ixc exit 2>&1 | grep -E '^\+[^ ]*> (source .*key-bindings\.zsh|fzf --zsh)')
+  local -a l=(${(f)x}) f=(/usr/share/fzf/shell/key-bindings.zsh(N)); local n=$#l
+  if (( n != 1 )); then fail fzf_once "fzf integration loaded $n times"
+  elif (( $#f )) && [[ $x != *source* ]]; then fail fzf_once "forks fzf --zsh although $f exists"
+  else ok fzf_once; fi
+}
+
+check_fzf_no_git() {
+  (( $+commands[fzf] )) || { ok "fzf_no_git (skipped: no fzf)"; return }
+  pget 'cmd=$FZF_DEFAULT_COMMAND'
+  [[ $GOT[cmd] == *'--exclude .git'* || $GOT[cmd] == *'-name .git -prune'* ]] \
+    && ok fzf_no_git || fail fzf_no_git "FZF_DEFAULT_COMMAND=$GOT[cmd]"
+}
+
+check_z_completion() {
+  (( $+commands[zoxide] )) || { ok "z_completion (skipped: no zoxide)"; return }
+  pget 'z=${_comps[z]-}'
+  [[ $GOT[z] == __zoxide_z_complete ]] && ok z_completion || fail z_completion "_comps[z]=($GOT[z])"
+}
+
+check_compdump_fresh() {
+  local h=$(newhome) d
+  HOME=$h ZDOTDIR=$REPO zsh -ic exit >/dev/null 2>&1
+  d=$h/.cache/zsh/zcompdump; touch -d '2 days ago' $d
+  HOME=$h ZDOTDIR=$REPO zsh -ic exit >/dev/null 2>&1
+  local age=$(( $(date +%s) - $(stat -c %Y $d) ))
+  (( age < 60 )) && ok compdump_fresh || fail compdump_fresh "dump is ${age}s old after a full compinit"
+}
+
+check_list_colors_no_fzf() {
+  (( $+commands[dircolors] )) || { ok "list_colors_no_fzf (skipped: no dircolors)"; return }
+  local d=$(fakebin fzf)
+  ENV_EXTRA=(PATH=$d LS_COLORS=); pget 'lc=$(zstyle -L ":completion:*" list-colors)'; ENV_EXTRA=()
+  [[ $GOT[lc] == *di=* ]] && ok list_colors_no_fzf || fail list_colors_no_fzf "list-colors empty without fzf"
+}
+
 # ---------------------------------------------------------------- runner
-typeset -a ALL=(syntax silent_start startup_time prompt missing_plugins home_symlink aliases_full no_glyphs debian_names no_tools docker_host ssh_agent no_extended_glob no_dead_vars no_network history_search vi_mode plugin_order)
+typeset -a ALL=(syntax silent_start startup_time prompt missing_plugins home_symlink aliases_full no_glyphs debian_names no_tools docker_host ssh_agent no_extended_glob no_dead_vars no_network history_search vi_mode plugin_order fzf_once fzf_no_git z_completion compdump_fresh list_colors_no_fzf)
 typeset -a todo=(${@:-$ALL})
 local c
 for c in $todo; do

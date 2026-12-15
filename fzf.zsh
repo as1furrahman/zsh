@@ -3,11 +3,11 @@
 # =========================================================
 
 if command -v fd >/dev/null 2>&1; then
-  export FZF_DEFAULT_COMMAND='fd --type f --hidden --strip-cwd-prefix'
+  export FZF_DEFAULT_COMMAND='fd --type f --hidden --exclude .git --strip-cwd-prefix'
 elif command -v fdfind >/dev/null 2>&1; then
-  export FZF_DEFAULT_COMMAND='fdfind --type f --hidden --strip-cwd-prefix'
+  export FZF_DEFAULT_COMMAND='fdfind --type f --hidden --exclude .git --strip-cwd-prefix'
 else
-  export FZF_DEFAULT_COMMAND='find . -type f'
+  export FZF_DEFAULT_COMMAND='find . -name .git -prune -o -type f -print'
 fi
 
 # Ctrl-T uses fd
@@ -25,10 +25,10 @@ export FZF_DEFAULT_OPTS='
 
 # Previews: bat/batcat when present, else plain cat; directories via eza, else ls
 if [[ -n $_bat ]]; then
-  export _FZF_PREVIEW_CMD="$_bat --color=always --style=plain,numbers --line-range=:500 {}"
+  _FZF_PREVIEW_CMD="$_bat --color=always --style=plain,numbers --line-range=:500 {}"
   _fzf_file_preview="$_bat --color=always --style=plain,numbers --line-range=:300"
 else
-  export _FZF_PREVIEW_CMD='cat {}'
+  _FZF_PREVIEW_CMD='cat {}'
   _fzf_file_preview='cat'
 fi
 (( $+commands[eza] )) && _fzf_dir_preview='eza -1 --color=always' || _fzf_dir_preview='ls -1 --color=always'
@@ -55,14 +55,6 @@ zstyle ':completion:*:git-checkout:*' sort false
 
 # Set descriptions format to enable group support
 zstyle ':completion:*:descriptions' format '[%d]'
-
-# Populate LS_COLORS if unset so completion lists and fzf-tab use colors
-if [[ -z "$LS_COLORS" ]] && command -v dircolors >/dev/null 2>&1; then
-  eval "$(dircolors -b)"
-fi
-
-# Set list-colors to enable filename colorizing
-zstyle ':completion:*' list-colors ${(s.:.)LS_COLORS}
 
 # Preview directory content with eza when completing cd
 zstyle ':fzf-tab:complete:cd:*' fzf-preview "$_fzf_dir_preview \$realpath"

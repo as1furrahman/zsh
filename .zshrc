@@ -53,72 +53,57 @@ setopt PUSHD_IGNORE_DUPS       # Don't push duplicate directories to stack
 setopt PUSHD_SILENT            # Don't print directory stack after pushd/popd
 
 # =========================================================
-# Smart Directory Navigation & Tools
-# =========================================================
-
-# Initialize zoxide via compiled cache (avoids subshell eval on every boot)
-if command -v zoxide >/dev/null 2>&1; then
-  _zoxide_cache="${XDG_CACHE_HOME:-$HOME/.cache}/zsh/zoxide.zsh"
-  if [[ ! -f "$_zoxide_cache" || $commands[zoxide] -nt "$_zoxide_cache" ]]; then
-    mkdir -p "${_zoxide_cache:h}"
-    zoxide init zsh > "$_zoxide_cache"
-    zcompile "$_zoxide_cache" 2>/dev/null &!
-  fi
-  source "$_zoxide_cache"
-  unset _zoxide_cache
-fi
-
-# =========================================================
 # Completion System
 # =========================================================
 
 autoload -Uz compinit
 
-# Fast compinit: run compaudit check once every 20 hours; otherwise reuse dump cache (-C)
+# Full check (compaudit) once every 20 hours, else reuse the dump (-C)
 _zcompdump="${XDG_CACHE_HOME:-$HOME/.cache}/zsh/zcompdump"
 # (N.mh-20): plain file modified within the last 20 hours; needs no EXTENDED_GLOB
 _zcompdump_fresh=("$_zcompdump"(N.mh-20))
 if (( $#_zcompdump_fresh )); then
   compinit -C -d "$_zcompdump"
 else
-  compinit -d "$_zcompdump"
-  { zcompile "$_zcompdump" } >/dev/null 2>&1 &!
+  compinit -d "$_zcompdump" && touch "$_zcompdump"   # compinit keeps the old mtime when nothing changed
 fi
 unset _zcompdump _zcompdump_fresh
 
-# Enable completion caching
 zstyle ':completion:*' use-cache on
 zstyle ':completion:*' cache-path "${XDG_CACHE_HOME:-$HOME/.cache}/zsh/zcompcache"
+zstyle ':completion:*' matcher-list 'm:{a-z}={A-Za-z}'   # doc matches Documents
 
-# Make completion case-insensitive (doc matches Documents)
-zstyle ':completion:*' matcher-list 'm:{a-z}={A-Za-z}'
+# Colored completion lists (and fzf-tab); fill LS_COLORS if the system didn't
+[[ -z $LS_COLORS ]] && (( $+commands[dircolors] )) && eval "$(dircolors -b)"
+zstyle ':completion:*' list-colors ${(s.:.)LS_COLORS}
+
+# zoxide after compinit, so `z` gets completion. Init script cached: no fork per start.
+if (( $+commands[zoxide] )); then
+  _zoxide_cache="${XDG_CACHE_HOME:-$HOME/.cache}/zsh/zoxide.zsh"
+  [[ -f $_zoxide_cache && $_zoxide_cache -nt $commands[zoxide] ]] || zoxide init zsh >| $_zoxide_cache
+  source $_zoxide_cache
+  unset _zoxide_cache
+fi
 
 # =========================================================
 # Fuzzy Finder (fzf key-bindings and completion)
 # =========================================================
 
-# Source fzf's shell integration from whichever location this system ships it.
-# Usage: _fzf_init [keys]   ("keys" skips completion, for re-binding only)
+# fzf's shell integration from wherever this distro ships it; else ask fzf itself (>= 0.48)
 _fzf_init() {
-  local dir
-  for dir in \
-    /opt/homebrew/opt/fzf/shell \
-    /usr/local/opt/fzf/shell \
-    /usr/share/fzf \
-    /usr/share/doc/fzf/examples \
-    "$HOME/.fzf/shell"; do
-    if [[ -f "$dir/key-bindings.zsh" ]]; then
-      source "$dir/key-bindings.zsh"
-      [[ "$1" != keys && -f "$dir/completion.zsh" ]] && source "$dir/completion.zsh"
-      return 0
+  local d
+  for d in /usr/share/fzf/shell /usr/share/fzf /usr/share/doc/fzf/examples \
+           /usr/share/zsh/plugins/fzf $HOME/.fzf/shell; do
+    if [[ -f $d/key-bindings.zsh ]]; then
+      source $d/key-bindings.zsh
+      [[ -f $d/completion.zsh ]] && source $d/completion.zsh
+      return
     fi
   done
-
-  # Fallback for standalone fzf binary installations
-  command -v fzf >/dev/null 2>&1 && eval "$(fzf --zsh 2>/dev/null)"
+  local s; s=$(fzf --zsh 2>/dev/null) && eval "$s"
 }
 
-(( $+commands[fzf] )) && _fzf_init
+(( $+commands[fzf] )) && { _fzf_init; unfunction _fzf_init }
 
 # =========================================================
 # Modular Config Modules
