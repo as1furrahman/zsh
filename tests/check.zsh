@@ -1,0 +1,118 @@
+#!/usr/bin/env zsh
+# Portable checks for this zsh config. Usage: zsh tests/check.zsh [name...]
+# Every check runs the repo checkout (ZDOTDIR=<repo>) with a fresh temporary HOME,
+# so the user's history, zoxide db and caches are never touched.
+# Needs python3 (pty) or script(1) for the interactive checks.
+
+emulate -L zsh
+setopt err_return no_unset pipe_fail
+
+typeset -g REPO=${${0:A}:h:h}
+typeset -gi FAILS=0
+typeset -g TMPROOT=$(mktemp -d)
+trap 'rm -rf -- $TMPROOT' EXIT
+
+ok()   { print -r -- "ok   $1" }
+fail() { print -r -- "FAIL $1: $2"; (( ++FAILS )); return 0 }
+
+# New empty HOME for one check; prints its path.
+newhome() { local h=$(mktemp -d -p $TMPROOT); print -r -- $h }
+
+# Run an interactive zsh in a pty.
+#   _pty <home> <cwd> <stderr-file> <line>...   (extra env via ENV_EXTRA array)
+# Prints the session output with ANSI sequences removed; the shell's stderr
+# (startup warnings) goes to <stderr-file>, so "silent" = that file is empty.
+typeset -ga ENV_EXTRA=()
+_pty() {
+  local home=$1 cwd=$2 errf=$3; shift 3
+  local -a envv=(HOME=$home ZDOTDIR=${ZDOTDIR_UNDER_TEST:-$REPO} TERM=xterm-256color $ENV_EXTRA)
+  if (( $+commands[python3] )); then
+    python3 -I - $cwd $errf "${(pj:\x1f:)envv}" "${(pj:\x1f:)@}" <<'PY'
+import os, pty, re, select, sys, time
+cwd, errf, envs, lines = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4]
+env = dict(os.environ)
+for k in ('XDG_CONFIG_HOME', 'XDG_CACHE_HOME', 'XDG_DATA_HOME', 'XDG_STATE_HOME', 'ZDOTDIR'):
+    env.pop(k, None)
+for kv in envs.split('\x1f'):
+    if kv:
+        k, v = kv.split('=', 1); env[k] = v
+pid, fd = pty.fork()
+if pid == 0:
+    os.chdir(cwd)
+    err = os.open(errf, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    os.dup2(err, 2)
+    os.execvpe('zsh', ['zsh', '-i'], env)
+def rd(t):
+    out = b''; end = time.time() + t
+    while time.time() < end:
+        r, _, _ = select.select([fd], [], [], 0.05)
+        if r:
+            try: d = os.read(fd, 65536)
+            except OSError: break
+            if not d: break
+            out += d
+    return out
+out = rd(2.0)
+for line in [l for l in lines.split('\x1f') if l]:
+    os.write(fd, (line + '\n').encode()); out += rd(0.8)
+os.write(fd, b'exit\n'); out += rd(0.6)
+txt = re.sub(rb'\x1b\[[0-9;:?]*[A-Za-z]|\x1b[=>()][0-9A-Za-z]?|\x1b\][^\x07]*\x07|\r|\x08', b'', out)
+sys.stdout.write(txt.decode(errors='replace'))
+PY
+  else
+    local f=$TMPROOT/in.$$; print -rl -- $@ exit >| $f
+    ( cd $cwd && env -u XDG_CONFIG_HOME -u XDG_CACHE_HOME -u XDG_DATA_HOME -u XDG_STATE_HOME $envv \
+        script -qec "zsh -i 2>$errf" /dev/null < $f ) | sed -E 's/\x1b\[[0-9;:?]*[A-Za-z]//g; s/\r//g'
+  fi
+}
+
+# Sentinel helper: the typed line contains @""@ so its echo never matches @@.
+S() { print -r -- "print -r -- \"@\"\"@$1@@\"" }
+sentinel() { print -r -- ${(M)${(f)1}:#*@@$2=*} | sed -nE "s/.*@@$2=([^@]*)@@.*/\1/p" | tail -1 }
+
+# ---------------------------------------------------------------- checks
+check_syntax() {
+  local f bad=()
+  for f in $REPO/*.zsh $REPO/.zshrc $REPO/.zshenv(N); do
+    zsh -n $f 2>/dev/null || bad+=${f:t}
+  done
+  (( $#bad )) && fail syntax "$bad" || ok syntax
+}
+
+check_silent_start() {
+  local h=$(newhome) e=$TMPROOT/err.$RANDOM
+  _pty $h $h $e "$(S ready=1)" >/dev/null
+  [[ -s $e ]] && fail silent_start "stderr: $(head -c 300 $e)" || ok silent_start
+}
+
+check_startup_time() {
+  local h=$(newhome) i t; local -a ts
+  for i in {1..6}; do
+    t=$( { TIMEFMT=%E; time (HOME=$h ZDOTDIR=$REPO zsh -i -c exit >/dev/null 2>&1) } 2>&1 )
+    ts+=${t%s}
+  done
+  ts=(${(n)ts[2,-1]})                       # drop the first (cold cache) run
+  local med=${ts[$(( ($#ts + 1) / 2 ))]} max=${CHECK_MAX_STARTUP:-0.1}
+  (( med <= max )) && ok "startup_time (${med}s)" || fail startup_time "${med}s > ${max}s"
+}
+
+check_prompt() {
+  local h=$(newhome) e=$TMPROOT/err.$RANDOM out
+  out=$(_pty $h $h $e 'false' "$(S p1=\$PROMPT)")
+  # after `false` the next prompt must end with "[1] % "; a clean prompt has no "["
+  if [[ $out == *'~ [1] % '* && $out != *'@'*':~'* ]]; then
+    out=$(_pty $h $h $e 'true')
+    [[ $out == *'~ % '* && $out != *'~ ['* ]] && ok prompt || fail prompt "clean prompt shows a status"
+  else
+    fail prompt "expected '~ [1] % ' after false; got: $(print -r -- $out | tr '\n' ' ' | tail -c 200)"
+  fi
+}
+
+# ---------------------------------------------------------------- runner
+typeset -a ALL=(syntax silent_start startup_time prompt)
+typeset -a todo=(${@:-$ALL})
+local c
+for c in $todo; do
+  if (( $+functions[check_$c] )); then check_$c; else fail $c "no such check"; fi
+done
+(( FAILS )) && { print -r -- "$FAILS check(s) failed"; exit 1 } || print -r -- "all passed"
