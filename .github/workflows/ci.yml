@@ -25,6 +25,9 @@ jobs:
           - name: Fedora (full)
             image: fedora:latest
             setup: dnf install -y zsh git python3 eza bat fd-find fzf zoxide neovim
+          - name: Alpine (busybox)
+            image: alpine:latest
+            setup: apk add zsh git python3 eza bat fd fzf zoxide neovim
           - name: Minimal (zsh + git only)
             image: ubuntu:24.04
             setup: apt-get update && apt-get install -y zsh git python3

@@ -1,6 +1,6 @@
 # zsh [![CI](https://github.com/as1furrahman/zsh/actions/workflows/ci.yml/badge.svg)](https://github.com/as1furrahman/zsh/actions/workflows/ci.yml)
 
-Minimal, classic zsh configuration for any Linux. No installer, no frameworks,
+Minimal, classic zsh configuration for any Linux (Linux only; macOS is not supported). No installer, no frameworks,
 no icon fonts. It adapts to whatever is installed: missing tools fall back to
 the plain commands, never to errors.
 
@@ -29,6 +29,7 @@ All optional. Install what you like; the config picks up whatever is present.
 | Fedora | `sudo dnf install zsh git eza bat fd-find fzf zoxide neovim` |
 | Fedora Atomic | `rpm-ostree install zsh eza bat fd-find fzf zoxide neovim`, then reboot |
 | Ubuntu / Debian | `sudo apt install zsh git bat fd-find fzf zoxide neovim` (+ `eza` where available) |
+| Alpine | `doas apk add zsh git eza bat fd fzf zoxide neovim` |
 
 Fedora Atomic tip: neovim's weak dependencies pull in gcc and nodejs. Set
 `Recommends=false` in `/etc/rpm-ostreed.conf` (then `rpm-ostree reload`) to skip them.
@@ -50,10 +51,10 @@ Fedora Atomic tip: neovim's weak dependencies pull in gcc and nodejs. Set
 - `Tab` - fuzzy completion (fzf-tab)
 - `Ctrl+R` - search history (fzf)
 - `Ctrl+T` / `Ctrl+F` - find files, with / without hidden ones (fd)
-- `Up` / `Down` - history search by what you have typed
+- `Up` / `Down` - history search by the start of what you have typed
 - `Ctrl+\` - toggle autosuggestions
 
-Vi mode is opt-in: `export ZSH_VI=1` (e.g. in `local.zsh`).
+Vi mode is opt-in: `export ZSH_VI=1` before zsh starts (e.g. in `~/.zshenv`). It is zsh's built-in vi mode, no plugin.
 
 ## Local overrides
 
@@ -61,9 +62,8 @@ Put machine-specific settings in `~/.config/zsh/local.zsh` (git-ignored, loaded 
 
 ## Plugins
 
-Git submodules in `plugins/`, pinned to exact commits: fzf-tab,
-fast-syntax-highlighting, zsh-autosuggestions, zsh-history-substring-search,
-zsh-vi-mode. Startup never touches the network.
+Git submodules in `plugins/`, pinned to exact commits: fzf-tab (only used with
+fzf), zsh-autosuggestions, zsh-syntax-highlighting. Startup never touches the network.
 
 - Cloned without `--recurse-submodules`? `git -C ~/.config/zsh submodule update --init`
 - Update one: `git -C ~/.config/zsh submodule update --remote plugins/<name>`, test, commit.
