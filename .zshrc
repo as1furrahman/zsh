@@ -12,6 +12,18 @@ if [[ -z "$ZDOTDIR" ]]; then
 fi
 
 # =========================================================
+# Symlinked home (e.g. Fedora Atomic: /home -> /var/home)
+# =========================================================
+
+# A terminal opened at the resolved path would show /var/home/... instead of ~.
+# Re-spell the start directory under $HOME (AUTO_PUSHD off so the dir stack stays clean).
+() {
+  setopt localoptions noautopushd
+  local real=${HOME:A}
+  [[ $real != $HOME && ( $PWD == $real || $PWD == $real/* ) ]] && cd -q -- "$HOME${PWD#$real}"
+}
+
+# =========================================================
 # History
 # =========================================================
 

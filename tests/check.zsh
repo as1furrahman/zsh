@@ -120,8 +120,20 @@ check_missing_plugins() {
   else ok missing_plugins; fi
 }
 
+check_home_symlink() {
+  # HOME is a symlink (like Fedora Atomic /home -> /var/home); shell starts at the resolved path
+  local t=$TMPROOT/hs.$RANDOM e=$TMPROOT/err.$RANDOM out pwd dirs
+  mkdir -p $t/real/Projects && ln -s real $t/link
+  out=$(_pty $t/link $t/real/Projects $e "$(S 'pwd=$PWD')" "$(S 'dirs=$(dirs -v | wc -l)')")
+  pwd=$(sentinel "$out" pwd); dirs=$(sentinel "$out" dirs)
+  if [[ $pwd != $t/link/Projects ]]; then fail home_symlink "PWD=$pwd (want $t/link/Projects)"
+  elif (( ${dirs:-0} != 1 )); then fail home_symlink "dir stack has $dirs entries"
+  elif [[ $out != *'~/Projects % '* ]]; then fail home_symlink "prompt does not show ~/Projects"
+  else ok home_symlink; fi
+}
+
 # ---------------------------------------------------------------- runner
-typeset -a ALL=(syntax silent_start startup_time prompt missing_plugins)
+typeset -a ALL=(syntax silent_start startup_time prompt missing_plugins home_symlink)
 typeset -a todo=(${@:-$ALL})
 local c
 for c in $todo; do
