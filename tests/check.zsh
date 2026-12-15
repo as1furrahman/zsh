@@ -9,6 +9,7 @@ setopt err_return no_unset pipe_fail
 
 typeset -g REPO=${${0:A}:h:h}
 typeset -gi FAILS=0
+typeset -g PC; (( EUID == 0 )) && PC='#' || PC='%'   # %# shows # for root
 typeset -g TMPROOT=$(mktemp -d)
 trap 'rm -rf -- $TMPROOT' EXIT
 
@@ -99,11 +100,11 @@ check_prompt() {
   local h=$(newhome) e=$TMPROOT/err.$RANDOM out
   out=$(_pty $h $h $e 'false' "$(S p1=\$PROMPT)")
   # after `false` the next prompt must end with "[1] % "; a clean prompt has no "["
-  if [[ $out == *'~ [1] % '* && $out != *'@'*':~'* ]]; then
+  if [[ $out == *"~ [1] $PC "* && $out != *'@'*':~'* ]]; then
     out=$(_pty $h $h $e 'true')
-    [[ $out == *'~ % '* && $out != *'~ ['* ]] && ok prompt || fail prompt "clean prompt shows a status"
+    [[ $out == *"~ $PC "* && $out != *'~ ['* ]] && ok prompt || fail prompt "clean prompt shows a status"
   else
-    fail prompt "expected '~ [1] % ' after false; got: $(print -r -- $out | tr '\n' ' ' | tail -c 200)"
+    fail prompt "expected '~ [1] $PC ' after false; got: $(print -r -- $out | tr '\n' ' ' | tail -c 200)"
   fi
 }
 
@@ -127,7 +128,7 @@ check_home_symlink() {
   pwd=$(sentinel "$out" pwd); dirs=$(sentinel "$out" dirs)
   if [[ $pwd != $t/link/Projects ]]; then fail home_symlink "PWD=$pwd (want $t/link/Projects)"
   elif (( ${dirs:-0} != 1 )); then fail home_symlink "dir stack has $dirs entries"
-  elif [[ $out != *'~/Projects % '* ]]; then fail home_symlink "prompt does not show ~/Projects"
+  elif [[ $out != *"~/Projects $PC "* ]]; then fail home_symlink "prompt does not show ~/Projects"
   else ok home_symlink; fi
 }
 
