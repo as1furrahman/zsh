@@ -9,7 +9,7 @@ export KEYTIMEOUT=5
 # when ZSH_VI=1 (zsh-vi-mode resets every keymap on init).
 _zsh_bindings() {
   local km
-  _fzf_init keys
+  (( $+commands[fzf] )) && _fzf_init keys
 
   for km in emacs viins; do
     # Restore fzf-tab's Tab completion
@@ -20,7 +20,7 @@ _zsh_bindings() {
     bindkey -M $km '^[[1;5D' backward-word
 
     # Ctrl+F -> fzf file picker (no hidden files)
-    bindkey -M $km '^F' _fzf_file_no_hidden
+    (( $+widgets[_fzf_file_no_hidden] )) && bindkey -M $km '^F' _fzf_file_no_hidden
 
     # Ctrl+\ -> toggle autosuggestions (useful for screen recordings)
     (( $+widgets[autosuggest-toggle] )) && bindkey -M $km '^\' autosuggest-toggle

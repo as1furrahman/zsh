@@ -1,20 +1,18 @@
-# Better ls via eza
-alias ls='eza --icons auto'
+# Listing: eza when installed (no icons), else plain ls with colors
+if (( $+commands[eza] )); then
+  alias ls='eza'
+  alias ll='eza -lh --git'
+  alias la='eza -lah --git'
+  alias tree='eza --tree'
+  (( $+functions[_eza] )) && compdef _eza ls
+else
+  alias ls='ls --color=auto'
+  alias ll='ls -lh'
+  alias la='ls -lAh'
+fi
 
-# Detailed listing
-alias ll='eza -lh --icons --git'
-
-# Detailed listing including hidden files
-alias la='eza -lah --icons auto --git'
-
-# Tree view
-alias tree='eza --tree --icons auto'
-
-# Complete ls alias using native eza completions
-compdef _eza ls
-
-# Better cat, kept pipe- and script-safe: no decoration, no pager
-alias cat='bat --style=plain --paging=never'
+# Better cat when bat/batcat exists; pipe- and script-safe (no decoration, no pager)
+[[ -n $_bat ]] && alias cat="$_bat --style=plain --paging=never"
 
 # =========================================================
 # Core utilities
@@ -41,7 +39,7 @@ alias 3='cd +3'
 alias 4='cd +4'
 
 # fff integration (suckless fast file manager with cd on exit)
-f() {
+(( $+commands[fff] )) && f() {
   fff "$@"
   local cdfile="${XDG_CACHE_HOME:-$HOME/.cache}/fff/.fff_d"
   if [[ -f "$cdfile" ]]; then
@@ -55,7 +53,7 @@ f() {
 # Editor
 # =========================================================
 
-alias vim='nvim'
+(( $+commands[nvim] )) && alias vim='nvim'
 
 # =========================================================
 # Git
@@ -72,7 +70,10 @@ alias gadog='PAGER="less -F -X" git log --all --decorate --oneline --graph'
 # Help Formatter (BreadOnPenguins bathelp)
 # =========================================================
 
-alias bathelp='bat --plain --language=help'
-help() {
-	"$@" --help 2>&1 | bathelp
-}
+# help <cmd>: --help output, syntax-highlighted when bat/batcat exists
+if [[ -n $_bat ]]; then
+  alias bathelp="$_bat --plain --language=help"
+  help() { "$@" --help 2>&1 | bathelp }
+else
+  help() { "$@" --help 2>&1 | ${PAGER:-less} }
+fi

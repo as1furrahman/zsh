@@ -12,18 +12,6 @@ export XDG_CACHE_HOME="$HOME/.cache"
 export XDG_DATA_HOME="$HOME/.local/share"
 export XDG_STATE_HOME="$HOME/.local/state"
 
-# ---------- Editor ----------
-# Default editor used by git, crontab, etc.
-export EDITOR="nvim"
-export VISUAL="nvim"
-
-# ---------- Pager ----------
-if command -v bat >/dev/null 2>&1; then
-  export MANPAGER="bat -l man -p"
-elif command -v batcat >/dev/null 2>&1; then
-  export MANPAGER="batcat -l man -p"
-fi
-
 # ---------- GPG ----------
 [[ -t 0 && -n "$TTY" ]] && export GPG_TTY="$TTY"
 
@@ -48,6 +36,21 @@ export FFF_COL5=5
 # ---------- PATH ----------
 # Personal binaries/scripts
 export PATH="$HOME/.local/bin:$PATH"
+
+# ---------- Tools (detected, never assumed) ----------
+# Editor used by git, crontab, etc.: nvim > vim > vi
+if (( $+commands[nvim] )); then export EDITOR=nvim
+elif (( $+commands[vim] )); then export EDITOR=vim
+else export EDITOR=vi; fi
+export VISUAL=$EDITOR
+
+# bat is "batcat" on Debian/Ubuntu. Empty when neither exists.
+typeset -g _bat=''
+(( $+commands[bat] )) && _bat=bat || { (( $+commands[batcat] )) && _bat=batcat; }
+if [[ -n $_bat ]]; then
+  export MANPAGER="$_bat -l man -p"
+  export MANROFFOPT=-c   # plain text from groff so bat does the highlighting
+fi
 
 # ---------- Docker / Podman Compatibility ----------
 if [[ -S "${XDG_RUNTIME_DIR:-/run/user/${EUID}}/podman/podman.sock" ]]; then

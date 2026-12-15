@@ -60,7 +60,7 @@ setopt PUSHD_SILENT            # Don't print directory stack after pushd/popd
 # Initialize zoxide via compiled cache (avoids subshell eval on every boot)
 if command -v zoxide >/dev/null 2>&1; then
   _zoxide_cache="${XDG_CACHE_HOME:-$HOME/.cache}/zsh/zoxide.zsh"
-  if [[ ! -f "$_zoxide_cache" || /usr/bin/zoxide -nt "$_zoxide_cache" ]]; then
+  if [[ ! -f "$_zoxide_cache" || $commands[zoxide] -nt "$_zoxide_cache" ]]; then
     mkdir -p "${_zoxide_cache:h}"
     zoxide init zsh > "$_zoxide_cache"
     zcompile "$_zoxide_cache" 2>/dev/null &!
@@ -119,13 +119,13 @@ _fzf_init() {
   command -v fzf >/dev/null 2>&1 && eval "$(fzf --zsh 2>/dev/null)"
 }
 
-_fzf_init
+(( $+commands[fzf] )) && _fzf_init
 
 # =========================================================
 # Modular Config Modules
 # =========================================================
 
-source "$ZDOTDIR/fzf.zsh"
+(( $+commands[fzf] )) && source "$ZDOTDIR/fzf.zsh"
 source "$ZDOTDIR/aliases.zsh"
 source "$ZDOTDIR/bindings.zsh"
 source "$ZDOTDIR/plugins.zsh"

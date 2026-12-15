@@ -1,5 +1,5 @@
 # =========================================================
-# fzf Configuration
+# fzf Configuration (sourced only when fzf is installed; see .zshrc)
 # =========================================================
 
 if command -v fd >/dev/null 2>&1; then
@@ -18,12 +18,21 @@ export FZF_DEFAULT_OPTS='
   --height=60%
   --layout=reverse
   --border=rounded
-  --prompt="  "
-  --pointer="  "
+  --prompt="> "
+  --pointer=">"
   --preview-window=right:65%:wrap:border-left
 '
 
-export _FZF_PREVIEW_CMD='bat --color=always --style=plain,numbers --line-range=:500 {}'
+# Previews: bat/batcat when present, else plain cat; directories via eza, else ls
+if [[ -n $_bat ]]; then
+  export _FZF_PREVIEW_CMD="$_bat --color=always --style=plain,numbers --line-range=:500 {}"
+  _fzf_file_preview="$_bat --color=always --style=plain,numbers --line-range=:300"
+else
+  export _FZF_PREVIEW_CMD='cat {}'
+  _fzf_file_preview='cat'
+fi
+(( $+commands[eza] )) && _fzf_dir_preview='eza -1 --color=always' || _fzf_dir_preview='ls -1 --color=always'
+
 export FZF_CTRL_T_OPTS="--preview '$_FZF_PREVIEW_CMD'"
 
 # Ctrl+F: file picker excluding hidden files
@@ -56,11 +65,11 @@ fi
 zstyle ':completion:*' list-colors ${(s.:.)LS_COLORS}
 
 # Preview directory content with eza when completing cd
-zstyle ':fzf-tab:complete:cd:*' fzf-preview 'eza -1 --color=always $realpath'
+zstyle ':fzf-tab:complete:cd:*' fzf-preview "$_fzf_dir_preview \$realpath"
 
 # Preview files with bat and directories with eza for argument completions
 zstyle ':fzf-tab:complete:*:*' fzf-preview \
-  'if [[ -f $realpath ]]; then bat --color=always --style=plain,numbers --line-range=:300 $realpath; elif [[ -d $realpath ]]; then eza -1 --color=always $realpath; fi'
+  "if [[ -f \$realpath ]]; then $_fzf_file_preview \$realpath; elif [[ -d \$realpath ]]; then $_fzf_dir_preview \$realpath; fi"
 
 # Preview system processes when completing kill/pkill
 zstyle ':fzf-tab:complete:(kill|pkill):*' fzf-preview \

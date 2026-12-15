@@ -30,9 +30,8 @@ _pty() {
     python3 -I - $cwd $errf "${(pj:\x1f:)envv}" "${(pj:\x1f:)@}" <<'PY'
 import os, pty, re, select, sys, time
 cwd, errf, envs, lines = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4]
-env = dict(os.environ)
-for k in ('XDG_CONFIG_HOME', 'XDG_CACHE_HOME', 'XDG_DATA_HOME', 'XDG_STATE_HOME', 'ZDOTDIR'):
-    env.pop(k, None)
+# clean environment: nothing the config sets may leak in from the caller's shell
+env = {k: os.environ[k] for k in ('PATH', 'USER', 'LOGNAME', 'LANG', 'LC_ALL') if k in os.environ}
 for kv in envs.split('\x1f'):
     if kv:
         k, v = kv.split('=', 1); env[k] = v
@@ -61,7 +60,7 @@ sys.stdout.write(txt.decode(errors='replace'))
 PY
   else
     local f=$TMPROOT/in.$$; print -rl -- $@ exit >| $f
-    ( cd $cwd && env -u XDG_CONFIG_HOME -u XDG_CACHE_HOME -u XDG_DATA_HOME -u XDG_STATE_HOME $envv \
+    ( cd $cwd && env -i PATH=$PATH USER=${USER:-} LANG=${LANG:-C.UTF-8} $envv \
         script -qec "zsh -i 2>$errf" /dev/null < $f ) | sed -E 's/\x1b\[[0-9;:?]*[A-Za-z]//g; s/\r//g'
   fi
 }
@@ -132,8 +131,82 @@ check_home_symlink() {
   else ok home_symlink; fi
 }
 
+# Fake bin dir: everything on the real PATH except the named tools (first match wins).
+fakebin() {
+  local d=$TMPROOT/bin.$RANDOM dir f; mkdir -p $d
+  local -a skip=($@)
+  for dir in $path; do
+    for f in $dir/*(N-*); do
+      [[ -e $d/${f:t} || ${skip[(Ie)${f:t}]} -gt 0 ]] || ln -s $f $d/${f:t}
+    done
+  done
+  print -r -- $d
+}
+typeset -ga OPTIONAL=(eza bat batcat fd fdfind fzf zoxide nvim fff)
+
+# Ask a pty shell for alias/var values via sentinels; sets assoc GOT.
+typeset -gA GOT
+probe() {
+  local h=$(newhome) e=$1; shift
+  local out=$(_pty $h $h $e \
+    "$(S 'ls=${aliases[ls]-}')" "$(S 'cat=${aliases[cat]-}')" "$(S 'vim=${aliases[vim]-}')" \
+    "$(S 'f=${+functions[f]}')" "$(S 'ed=$EDITOR')" "$(S 'fzfcmd=${FZF_DEFAULT_COMMAND-}')" \
+    "$(S 'ctrlf=$(bindkey "^F")')" "$(S 'tab=$(bindkey "^I")')" "$(S 'man=${MANPAGER-}')" $@)
+  GOT=()
+  local k; for k in ls cat vim f ed fzfcmd ctrlf tab man; do GOT[$k]=$(sentinel "$out" $k); done
+}
+
+check_aliases_full() {
+  local e=$TMPROOT/err.$RANDOM bad=(); probe $e
+  [[ $GOT[ls] == *--icons* ]] && bad+="ls has --icons"
+  (( $+commands[eza] )) && [[ $GOT[ls] != eza* ]] && bad+="ls!=eza ($GOT[ls])"
+  (( $+commands[bat] )) && [[ $GOT[cat] != bat* ]] && bad+="cat!=bat"
+  (( $+commands[nvim] )) && [[ $GOT[vim] != nvim ]] && bad+="vim!=nvim"
+  (( $+commands[fff] )) && [[ $GOT[f] != 1 ]] && bad+="f() missing"
+  (( $#bad )) && fail aliases_full "${(j:; :)bad}" || ok aliases_full
+}
+
+check_no_glyphs() {
+  local hits
+  hits=$(python3 -I - $REPO/*.zsh(N) $REPO/.zshrc $REPO/.zshenv $REPO/README.md(N) <<'PY'
+import sys
+for p in sys.argv[1:]:
+    for n, line in enumerate(open(p, encoding='utf-8'), 1):
+        if any(0xE000 <= ord(c) <= 0xF8FF or ord(c) >= 0xF0000 for c in line):
+            print(f"{p.rsplit('/',1)[-1]}:{n}")
+PY
+)
+  [[ -n $hits ]] && fail no_glyphs "${(f)hits}" || ok no_glyphs
+}
+
+check_debian_names() {
+  (( $+commands[bat] && $+commands[fd] )) || { ok "debian_names (skipped: needs bat+fd to fake)"; return }
+  local d=$(fakebin bat batcat fd fdfind) e=$TMPROOT/err.$RANDOM
+  ln -s $commands[bat] $d/batcat; ln -s $commands[fd] $d/fdfind
+  ENV_EXTRA=(PATH=$d); probe $e; ENV_EXTRA=()
+  local bad=()
+  [[ $GOT[cat] == batcat* ]] || bad+="cat=($GOT[cat])"
+  [[ $GOT[fzfcmd] == fdfind* ]] || bad+="FZF_DEFAULT_COMMAND=($GOT[fzfcmd])"
+  [[ $GOT[man] == *batcat* ]] || bad+="MANPAGER=($GOT[man])"
+  (( $#bad )) && fail debian_names "${(j:; :)bad}" || ok debian_names
+}
+
+check_no_tools() {
+  local d=$(fakebin $OPTIONAL) e=$TMPROOT/err.$RANDOM bad=()
+  ENV_EXTRA=(PATH=$d); probe $e; ENV_EXTRA=()
+  [[ -s $e ]] && bad+="stderr: $(head -c 200 $e)"
+  [[ $GOT[ls] == eza* ]] && bad+="ls=eza"
+  [[ $GOT[cat] == bat* ]] && bad+="cat=bat"
+  [[ $GOT[vim] == nvim ]] && bad+="vim=nvim"
+  [[ $GOT[ed] == nvim ]] && bad+="EDITOR=nvim"
+  [[ $GOT[ctrlf] == *_fzf_file_no_hidden* ]] && bad+="^F bound to fzf widget"
+  [[ $GOT[tab] == *fzf-tab* ]] && bad+="Tab bound to fzf-tab"
+  [[ -n $GOT[man] ]] && bad+="MANPAGER set ($GOT[man])"
+  (( $#bad )) && fail no_tools "${(j:; :)bad}" || ok no_tools
+}
+
 # ---------------------------------------------------------------- runner
-typeset -a ALL=(syntax silent_start startup_time prompt missing_plugins home_symlink)
+typeset -a ALL=(syntax silent_start startup_time prompt missing_plugins home_symlink aliases_full no_glyphs debian_names no_tools)
 typeset -a todo=(${@:-$ALL})
 local c
 for c in $todo; do

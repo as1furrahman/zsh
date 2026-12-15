@@ -25,7 +25,7 @@ _zplugin_load() {
 }
 
 # 1. Interactive fuzzy tab completion (must load before syntax-highlighting & autosuggestions)
-if _zplugin_load Aloxaf fzf-tab; then
+if (( $+commands[fzf] )) && _zplugin_load Aloxaf fzf-tab; then
   # Disable native completion menu only when fzf-tab is successfully active
   zstyle ':completion:*' menu no
 fi
