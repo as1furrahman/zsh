@@ -205,8 +205,48 @@ check_no_tools() {
   (( $#bad )) && fail no_tools "${(j:; :)bad}" || ok no_tools
 }
 
+# Non-interactive shell with a clean env: zenv <VAR=val>... -- <command>
+zenv() {
+  local -a kv; while [[ $1 != -- ]]; do kv+=$1; shift; done; shift
+  env -i PATH=$PATH HOME=$(newhome) ZDOTDIR=$REPO $kv zsh -c "$1" 2>&1
+}
+mksock() { python3 -I -c 'import socket,sys; s=socket.socket(socket.AF_UNIX); s.bind(sys.argv[1])' $1 }
+
+check_docker_host() {
+  local r=$TMPROOT/run.$RANDOM bad=() v; mkdir -p $r/podman; mksock $r/podman/podman.sock
+  v=$(zenv XDG_RUNTIME_DIR=$r DOCKER_HOST=tcp://mine:2375 -- 'print -r -- $DOCKER_HOST')
+  [[ $v == tcp://mine:2375 ]] || bad+="user DOCKER_HOST overridden -> $v"
+  if [[ ! -S /var/run/docker.sock ]]; then
+    v=$(zenv XDG_RUNTIME_DIR=$r -- 'print -r -- ${DOCKER_HOST-}')
+    [[ $v == unix://$r/podman/podman.sock ]] || bad+="podman default not set ($v)"
+  fi
+  (( $#bad )) && fail docker_host "${(j:; :)bad}" || ok docker_host
+}
+
+check_ssh_agent() {
+  local r=$TMPROOT/run.$RANDOM bad=() v; mkdir -p $r/gcr; mksock $r/gcr/ssh
+  v=$(zenv XDG_RUNTIME_DIR=$r -- 'print -r -- ${SSH_AUTH_SOCK-}')
+  [[ $v == $r/gcr/ssh ]] || bad+="gcr socket not used ($v)"
+  v=$(zenv XDG_RUNTIME_DIR=$r SSH_AUTH_SOCK=/mine -- 'print -r -- $SSH_AUTH_SOCK')
+  [[ $v == /mine ]] || bad+="existing SSH_AUTH_SOCK overridden ($v)"
+  v=$(zenv XDG_RUNTIME_DIR=$TMPROOT/none -- 'print -r -- ${SSH_AUTH_SOCK-}')
+  [[ -z $v ]] || bad+="set without a socket ($v)"
+  (( $#bad )) && fail ssh_agent "${(j:; :)bad}" || ok ssh_agent
+}
+
+check_no_extended_glob() {
+  local h=$(newhome) e=$TMPROOT/err.$RANDOM out
+  out=$(_pty $h $h $e "$(S 'eg=$options[extendedglob]')")
+  [[ $(sentinel "$out" eg) == off ]] && ok no_extended_glob || fail no_extended_glob "extendedglob is $(sentinel "$out" eg)"
+}
+
+check_no_dead_vars() {
+  local v=$(zenv -- 'print -r -- ${+ZSH_PROMPT}')
+  [[ $v == 0 ]] && ok no_dead_vars || fail no_dead_vars "ZSH_PROMPT is set"
+}
+
 # ---------------------------------------------------------------- runner
-typeset -a ALL=(syntax silent_start startup_time prompt missing_plugins home_symlink aliases_full no_glyphs debian_names no_tools)
+typeset -a ALL=(syntax silent_start startup_time prompt missing_plugins home_symlink aliases_full no_glyphs debian_names no_tools docker_host ssh_agent no_extended_glob no_dead_vars)
 typeset -a todo=(${@:-$ALL})
 local c
 for c in $todo; do

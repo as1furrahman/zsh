@@ -47,7 +47,6 @@ setopt HIST_REDUCE_BLANKS       # Remove superfluous blanks from history command
 setopt AUTOCD
 setopt NOBEEP
 setopt NUMERIC_GLOB_SORT       # Sort file10 after file9, not after file1
-setopt EXTENDED_GLOB           # Enable advanced zsh glob qualifiers and patterns
 setopt INTERACTIVE_COMMENTS    # '#' at the prompt starts a comment
 setopt AUTO_PUSHD              # Make cd push old directory to stack
 setopt PUSHD_IGNORE_DUPS       # Don't push duplicate directories to stack

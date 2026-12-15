@@ -15,9 +15,6 @@ export XDG_STATE_HOME="$HOME/.local/state"
 # ---------- GPG ----------
 [[ -t 0 && -n "$TTY" ]] && export GPG_TTY="$TTY"
 
-# ---------- Native Suckless Prompt ----------
-export ZSH_PROMPT="native"
-
 # ---------- Completion Optimization ----------
 # Ubuntu's /etc/zsh/zshrc runs compinit unless this is set; .zshrc runs it again
 # with a cache and a 20-hour audit guard. Stand the system one down so there is
@@ -53,8 +50,21 @@ if [[ -n $_bat ]]; then
 fi
 
 # ---------- Docker / Podman Compatibility ----------
-if [[ -S "${XDG_RUNTIME_DIR:-/run/user/${EUID}}/podman/podman.sock" ]]; then
+# Point docker clients at rootless Podman only when nothing else is configured:
+# never override a DOCKER_HOST the user set, never shadow a real Docker daemon.
+if [[ -z ${DOCKER_HOST-} && ! -S /var/run/docker.sock \
+      && -S "${XDG_RUNTIME_DIR:-/run/user/${EUID}}/podman/podman.sock" ]]; then
   export DOCKER_HOST="unix://${XDG_RUNTIME_DIR:-/run/user/${EUID}}/podman/podman.sock"
+fi
+
+# ---------- SSH agent ----------
+# Graphical sessions often start without SSH_AUTH_SOCK even though an agent socket
+# exists (gcr's ssh-agent, or systemd's ssh-agent.socket). Never override one.
+if [[ -z ${SSH_AUTH_SOCK-} ]]; then
+  for _sock in "${XDG_RUNTIME_DIR:-/run/user/${EUID}}"/{gcr/ssh,ssh-agent.socket}; do
+    [[ -S $_sock ]] && { export SSH_AUTH_SOCK=$_sock; break; }
+  done
+  unset _sock
 fi
 # ---------- Cargo / Rust ----------
 [[ -f "$HOME/.cargo/env" ]] && . "$HOME/.cargo/env"
