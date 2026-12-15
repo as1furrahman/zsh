@@ -80,6 +80,10 @@ fi
 # Fuzzy Finder (fzf key-bindings and completion)
 # =========================================================
 
+# Pick the keymap first: fzf's completion.zsh binds Tab in whatever 'main' is,
+# and zsh makes main viins when $EDITOR contains "vi". Vi mode is opt-in (ZSH_VI=1).
+[[ -n $ZSH_VI ]] && bindkey -v || bindkey -e
+
 # fzf's shell integration from wherever this distro ships it; else ask fzf itself (>= 0.48)
 _fzf_init() {
   local d

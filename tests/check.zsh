@@ -319,7 +319,7 @@ check_z_completion() {
 check_compdump_fresh() {
   local h=$(newhome) d
   HOME=$h ZDOTDIR=$REPO zsh -ic exit >/dev/null 2>&1
-  d=$h/.cache/zsh/zcompdump; touch -d '2 days ago' $d
+  d=$h/.cache/zsh/zcompdump; touch -d @$(( $(date +%s) - 172800 )) $d   # @epoch: GNU and BusyBox
   HOME=$h ZDOTDIR=$REPO zsh -ic exit >/dev/null 2>&1
   local age=$(( $(date +%s) - $(stat -c %Y $d) ))
   (( age < 60 )) && ok compdump_fresh || fail compdump_fresh "dump is ${age}s old after a full compinit"
@@ -354,11 +354,19 @@ check_no_zwc() {
   [[ -z $hits && -z $zwc ]] && ok no_zwc || fail no_zwc "zcompile in: ${hits//$'\n'/ } new: ${zwc//$'\n'/ }"
 }
 
+check_fzf_tab_completion() {
+  # fzf's completion.zsh binds Tab in the *main* keymap; fzf-tab must fall back to it
+  (( $+commands[fzf] )) || { ok "fzf_tab_completion (skipped: no fzf)"; return }
+  pget 'w=${_ftb_orig_widget-}' 'm=$(bindkey -lL main)'
+  [[ $GOT[w] == fzf-completion && $GOT[m] == *emacs* ]] && ok fzf_tab_completion \
+    || fail fzf_tab_completion "fzf-tab falls back to ($GOT[w]); main=($GOT[m])"
+}
+
 # ---------------------------------------------------------------- runner
-typeset -a ALL=(syntax silent_start startup_time prompt missing_plugins home_symlink aliases_full no_glyphs debian_names no_tools docker_host ssh_agent no_extended_glob no_dead_vars no_network history_search vi_mode plugin_order fzf_once fzf_no_git z_completion compdump_fresh list_colors_no_fzf xdg_respected aliases_lean no_zwc)
+typeset -a ALL=(syntax silent_start startup_time prompt missing_plugins home_symlink aliases_full no_glyphs debian_names no_tools docker_host ssh_agent no_extended_glob no_dead_vars no_network history_search vi_mode plugin_order fzf_once fzf_no_git z_completion compdump_fresh list_colors_no_fzf xdg_respected aliases_lean no_zwc fzf_tab_completion)
 typeset -a todo=(${@:-$ALL})
 local c
 for c in $todo; do
-  if (( $+functions[check_$c] )); then check_$c; else fail $c "no such check"; fi
+  if (( $+functions[check_$c] )); then check_$c || fail $c "aborted (a command inside the check failed)"; else fail $c "no such check"; fi
 done
 (( FAILS )) && { print -r -- "$FAILS check(s) failed"; exit 1 } || print -r -- "all passed"

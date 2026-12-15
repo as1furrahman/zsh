@@ -1,9 +1,7 @@
-# Keybindings. Vi mode is opt-in (ZSH_VI=1): in normal mode a terminal paste
+# Keybindings. Vi mode is opt-in (ZSH_VI=1, keymap set in .zshrc): in normal mode a terminal paste
 # is read as vi commands instead of text.
 
 KEYTIMEOUT=5   # 50 ms escape delay; still survives multi-byte keys over SSH
-
-[[ -n $ZSH_VI ]] && bindkey -v || bindkey -e
 
 # Up/Down search history by the start of the typed line (built in, no plugin)
 autoload -Uz up-line-or-beginning-search down-line-or-beginning-search
