@@ -362,8 +362,25 @@ check_fzf_tab_completion() {
     || fail fzf_tab_completion "fzf-tab falls back to ($GOT[w]); main=($GOT[m])"
 }
 
+check_nav_keys() {
+  # Home/End/Delete/Ctrl+Delete as sent by xterm-likes (normal + keypad mode), VTE/tmux/linux, rxvt
+  local -a lines bad; local m k v h e out
+  local -A home=(h1 $'\e[H' h2 $'\eOH' h3 $'\e[1~' h4 $'\e[7~') end=(e1 $'\e[F' e2 $'\eOF' e3 $'\e[4~' e4 $'\e[8~')
+  for k v in ${(kv)home}; do lines+="X@@${v}print -r -- @\"\"@$k="; done          # Home, then type the command before X@@
+  for k v in ${(kv)end}; do lines+="@\"\"@$k=X"$'\e[H'"print -r -- ${v}@@"; done   # Home, type, End, close sentinel
+  lines+="print -r -- @\"\"@del=XY@@"$'\e[D\e[D\e[D\e[3~'                        # Delete removes Y
+  lines+="print -r -- @\"\"@cdel=X junk@@"$'\e[1;5D\e[3;5~'                       # Ctrl+Delete kills junk
+  for m in emacs vi; do
+    [[ $m == vi ]] && ENV_EXTRA=(ZSH_VI=1)
+    h=$(newhome) e=$TMPROOT/err.$RANDOM; out=$(_pty $h $h $e $lines); ENV_EXTRA=()
+    for k in ${(k)home} ${(k)end} del; do [[ $(sentinel "$out" $k) == X ]] || bad+="${m}:${k}=($(sentinel "$out" $k))"; done
+    [[ $(sentinel "$out" cdel) == 'X ' ]] || bad+="${m}:ctrl-del=($(sentinel "$out" cdel))"
+  done
+  (( $#bad )) && fail nav_keys "${(j: :)bad}" || ok nav_keys
+}
+
 # ---------------------------------------------------------------- runner
-typeset -a ALL=(syntax silent_start startup_time prompt missing_plugins home_symlink aliases_full no_glyphs debian_names no_tools docker_host ssh_agent no_extended_glob no_dead_vars no_network history_search vi_mode plugin_order fzf_once fzf_no_git z_completion compdump_fresh list_colors_no_fzf xdg_respected aliases_lean no_zwc fzf_tab_completion)
+typeset -a ALL=(syntax silent_start startup_time prompt missing_plugins home_symlink aliases_full no_glyphs debian_names no_tools docker_host ssh_agent no_extended_glob no_dead_vars no_network history_search vi_mode plugin_order fzf_once fzf_no_git z_completion compdump_fresh list_colors_no_fzf xdg_respected aliases_lean no_zwc fzf_tab_completion nav_keys)
 typeset -a todo=(${@:-$ALL})
 local c
 for c in $todo; do

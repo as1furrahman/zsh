@@ -23,6 +23,15 @@ _zsh_bindings() {
     bindkey -M $km '^[[B' down-line-or-beginning-search
     bindkey -M $km '^[OB' down-line-or-beginning-search
   done
+  # Home/End/Delete: every sequence terminals send (xterm normal + keypad mode,
+  # VTE/tmux/linux console, rxvt), plus whatever terminfo says for this TERM
+  local k
+  for km in emacs viins vicmd; do
+    for k in '^[[H' '^[OH' '^[[1~' '^[[7~' $terminfo[khome]; do bindkey -M $km $k beginning-of-line; done
+    for k in '^[[F' '^[OF' '^[[4~' '^[[8~' $terminfo[kend]; do bindkey -M $km $k end-of-line; done
+    for k in '^[[3~' $terminfo[kdch1]; do bindkey -M $km $k delete-char; done
+    bindkey -M $km '^[[3;5~' kill-word   # Ctrl+Delete
+  done
   bindkey -M vicmd 'k' up-line-or-beginning-search
   bindkey -M vicmd 'j' down-line-or-beginning-search
 }
