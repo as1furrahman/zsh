@@ -1,46 +1,23 @@
-# =========================================================
-# Plugins (git submodules in plugins/, pinned by the repo)
-# =========================================================
+# Plugins: git submodules in plugins/, pinned by the repo. Never clones: startup stays offline.
+# Update: git -C "$ZDOTDIR" submodule update --remote plugins/<name>, test, commit.
 
-ZPLUGINDIR="${ZDOTDIR:-$HOME/.config/zsh}/plugins"
 typeset -ga _zplugin_missing=()
 
-# Source a plugin from its submodule. Never clones: startup must not touch the network.
-# Update: git -C "$ZDOTDIR" submodule update --remote plugins/<name>, test, commit.
 _zplugin_load() {
-  local plugin_path="${ZPLUGINDIR}/${2}"
-  local plugin_file="${plugin_path}/${2}.plugin.zsh"
-  [[ -f "$plugin_file" ]] || plugin_file="${plugin_path}/${2}.zsh"
-
-  if [[ ! -f "$plugin_file" ]]; then
-    _zplugin_missing+=("$2")
-    return 1
-  fi
-
-  # Bytecode compile if missing or modified
-  if [[ ! -f "${plugin_file}.zwc" || "$plugin_file" -nt "${plugin_file}.zwc" ]]; then
-    zcompile "$plugin_file" 2>/dev/null
-  fi
-  source "$plugin_file"
+  local f=$ZDOTDIR/plugins/$1/$1.plugin.zsh
+  [[ -f $f ]] || f=$ZDOTDIR/plugins/$1/$1.zsh
+  [[ -f $f ]] && source $f || { _zplugin_missing+=$1; return 1 }
 }
 
-# 1. Interactive fuzzy tab completion (must load before syntax-highlighting & autosuggestions)
-if (( $+commands[fzf] )) && _zplugin_load Aloxaf fzf-tab; then
-  # Disable native completion menu only when fzf-tab is successfully active
-  zstyle ':completion:*' menu no
-fi
+# fzf-tab first; it replaces the native menu, so turn that off only when it loads
+(( $+commands[fzf] )) && _zplugin_load fzf-tab && zstyle ':completion:*' menu no
 
-# 2. Syntax highlighting & line suggestions
-_zplugin_load zdharma-continuum fast-syntax-highlighting
+ZSH_AUTOSUGGEST_USE_ASYNC=1
+ZSH_AUTOSUGGEST_MANUAL_REBIND=1
+ZSH_AUTOSUGGEST_BUFFER_MAX_SIZE=200
+_zplugin_load zsh-autosuggestions
 
-# Zero-latency asynchronous autosuggestions (never blocks keystrokes)
-export ZSH_AUTOSUGGEST_USE_ASYNC=1
-export ZSH_AUTOSUGGEST_MANUAL_REBIND=1
-export ZSH_AUTOSUGGEST_BUFFER_MAX_SIZE=200
-_zplugin_load zsh-users zsh-autosuggestions
-_zplugin_load zsh-users zsh-history-substring-search
+# Must be last: it wraps every widget defined so far
+_zplugin_load zsh-syntax-highlighting
 
-# 3. Vi mode (opt-in: ZSH_VI=1; see bindings.zsh)
-[[ -n $ZSH_VI ]] && _zplugin_load jeffreytse zsh-vi-mode
-
-(( $#_zplugin_missing )) && print -u2 "zsh: missing plugins (${_zplugin_missing}); run: git -C ${ZDOTDIR:-$HOME/.config/zsh} submodule update --init"
+(( $#_zplugin_missing )) && print -u2 "zsh: missing plugins ($_zplugin_missing); run: git -C $ZDOTDIR submodule update --init"

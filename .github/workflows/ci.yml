@@ -44,4 +44,5 @@ jobs:
 
       - name: Vi mode loads (ZSH_VI=1)
         run: |
-          zsh -c 'export HOME=$(mktemp -d) ZDOTDIR=$PWD ZSH_VI=1; zsh -i -c "(( \$+functions[zvm_init] )) && print vi-mode ok"' 2>&1 | grep -q 'vi-mode ok'
+          export HOME=$(mktemp -d) ZDOTDIR=$PWD ZSH_VI=1
+          zsh -i -c 'bindkey -lL main' 2>/dev/null | grep -q viins

@@ -128,7 +128,7 @@ _fzf_init() {
 source "$ZDOTDIR/aliases.zsh"
 source "$ZDOTDIR/bindings.zsh"
 source "$ZDOTDIR/plugins.zsh"
-[[ -z $ZSH_VI ]] && _zsh_bindings
+_zsh_bindings
 source "$ZDOTDIR/prompt.zsh"
 
 # =========================================================

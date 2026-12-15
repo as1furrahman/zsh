@@ -246,8 +246,54 @@ check_no_dead_vars() {
   [[ $v == 0 ]] && ok no_dead_vars || fail no_dead_vars "ZSH_PROMPT is set"
 }
 
+check_no_network() {
+  # curl/wget shims first in PATH log every call; a cold start must make none
+  local d=$TMPROOT/net.$RANDOM h=$(newhome) e=$TMPROOT/err.$RANDOM t; mkdir -p $d
+  for t in curl wget; do print -r -- "#!/bin/sh
+echo $t >> $d/log" > $d/$t; chmod +x $d/$t; done
+  ENV_EXTRA=(PATH=$d:$PATH); _pty $h $h $e "$(S ready=1)" >/dev/null; ENV_EXTRA=()
+  [[ -s $d/log ]] && fail no_network "called: $(tr '\n' ' ' < $d/log)" || ok no_network
+}
+
+# One pty shell, sentinels for the given name=expr pairs; fills GOT.
+pget() {
+  local h=$(newhome) e=$TMPROOT/err.$RANDOM kv out; local -a lines
+  for kv in $@; do lines+="$(S $kv)"; done
+  out=$(_pty $h $h $e $lines)
+  GOT=(); for kv in $@; do GOT[${kv%%=*}]=$(sentinel "$out" ${kv%%=*}); done
+}
+
+check_history_search() {
+  pget 'up=$(bindkey "^[[A")' 'up2=$(bindkey "^[OA")' 'dn=$(bindkey "^[OB")'
+  if [[ $GOT[up] == *' up-line-or-beginning-search' && $GOT[up2] == *' up-line-or-beginning-search' \
+     && $GOT[dn] == *' down-line-or-beginning-search' ]]; then ok history_search
+  else fail history_search "up=($GOT[up]) up2=($GOT[up2]) dn=($GOT[dn])"; fi
+}
+
+check_vi_mode() {
+  local bad=()
+  ENV_EXTRA=(ZSH_VI=1)
+  pget 'main=$(bindkey -lL main)' 'cr=$(bindkey -M viins "^R")' 'k=$(bindkey -M vicmd k)'
+  ENV_EXTRA=()
+  [[ $GOT[main] == *viins* ]] || bad+="main keymap ($GOT[main])"
+  (( $+commands[fzf] )) && [[ $GOT[cr] != *fzf-history-widget* ]] && bad+="viins ^R ($GOT[cr])"
+  [[ $GOT[k] == *up-line-or-beginning-search* ]] || bad+="vicmd k ($GOT[k])"
+  (( $#bad )) && fail vi_mode "${(j:; :)bad}" || ok vi_mode
+}
+
+check_plugin_order() {
+  pget 'hl=${+functions[_zsh_highlight]}' 'zvm=${+functions[zvm_init]}' 'fsh=${+FAST_HIGHLIGHT}' \
+       'hss=${+functions[history-substring-search-up]}'
+  local bad=()
+  [[ $GOT[hl] == 1 ]] || bad+="zsh-syntax-highlighting not loaded"
+  [[ $GOT[zvm] == 0 ]] || bad+="zsh-vi-mode loaded"
+  [[ $GOT[fsh] == 0 ]] || bad+="fast-syntax-highlighting loaded"
+  [[ $GOT[hss] == 0 ]] || bad+="history-substring-search loaded"
+  (( $#bad )) && fail plugin_order "${(j:; :)bad}" || ok plugin_order
+}
+
 # ---------------------------------------------------------------- runner
-typeset -a ALL=(syntax silent_start startup_time prompt missing_plugins home_symlink aliases_full no_glyphs debian_names no_tools docker_host ssh_agent no_extended_glob no_dead_vars)
+typeset -a ALL=(syntax silent_start startup_time prompt missing_plugins home_symlink aliases_full no_glyphs debian_names no_tools docker_host ssh_agent no_extended_glob no_dead_vars no_network history_search vi_mode plugin_order)
 typeset -a todo=(${@:-$ALL})
 local c
 for c in $todo; do
