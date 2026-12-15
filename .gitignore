@@ -2,9 +2,6 @@
 *.zwc
 .zcompdump*
 
-# Auto-installed by plugin manager
-plugins/
-
 # Machine-local configuration overrides
 local.zsh
 

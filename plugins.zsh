@@ -1,13 +1,12 @@
 # =========================================================
-# Plugins & Automated Manager
+# Plugins (git submodules in plugins/, pinned by the repo)
 # =========================================================
 
 ZPLUGINDIR="${ZDOTDIR:-$HOME/.config/zsh}/plugins"
-ZPLUGINLOCK="${ZDOTDIR:-$HOME/.config/zsh}/plugins.lock"
 typeset -ga _zplugin_missing=()
 
-# Source a plugin that ./install.sh --config installed at its pinned commit.
-# Never clones: shell startup must not touch the network or run fetched code.
+# Source a plugin from its submodule. Never clones: startup must not touch the network.
+# Update: git -C "$ZDOTDIR" submodule update --remote plugins/<name>, test, commit.
 _zplugin_load() {
   local plugin_path="${ZPLUGINDIR}/${2}"
   local plugin_file="${plugin_path}/${2}.plugin.zsh"
@@ -23,36 +22,6 @@ _zplugin_load() {
     zcompile "$plugin_file" 2>/dev/null
   fi
   source "$plugin_file"
-}
-
-# Compare each installed plugin with upstream HEAD. With --apply, check out the
-# upstream commit and print the plugins.lock line to commit.
-zplugin-update() {
-  local apply=0 owner name sha dir current remote
-  [[ "$1" == --apply ]] && apply=1
-
-  while read -r owner name sha; do
-    [[ -z "$owner" || "$owner" == \#* ]] && continue
-    dir="${ZPLUGINDIR}/${name}"
-    if [[ ! -d "$dir" ]]; then
-      echo "${name}: not installed"
-      continue
-    fi
-    current="$(git -C "$dir" rev-parse HEAD 2>/dev/null)"
-    remote="$(git -C "$dir" ls-remote origin HEAD 2>/dev/null | cut -f1)"
-    if [[ -z "$remote" ]]; then
-      echo "${name}: cannot reach upstream"
-    elif [[ "$remote" == "$current" ]]; then
-      echo "${name}: up to date (${current[1,7]})"
-    elif (( apply )); then
-      git -C "$dir" fetch -q --depth=1 origin "$remote" \
-        && git -C "$dir" checkout -q FETCH_HEAD \
-        && rm -f "${dir}"/*.zwc(N) \
-        && echo "${name}: updated ${current[1,7]} -> ${remote[1,7]}   lock: ${owner} ${name} ${remote}"
-    else
-      echo "${name}: upstream is ${remote[1,7]}, installed ${current[1,7]} (run zplugin-update --apply)"
-    fi
-  done < "$ZPLUGINLOCK"
 }
 
 # 1. Interactive fuzzy tab completion (must load before syntax-highlighting & autosuggestions)
@@ -74,4 +43,4 @@ _zplugin_load zsh-users zsh-history-substring-search
 # 3. Vi mode (opt-in: ZSH_VI=1; see bindings.zsh)
 [[ -n $ZSH_VI ]] && _zplugin_load jeffreytse zsh-vi-mode
 
-(( $#_zplugin_missing )) && print -u2 "zsh: missing plugins (${_zplugin_missing}); run ./install.sh --config"
+(( $#_zplugin_missing )) && print -u2 "zsh: missing plugins (${_zplugin_missing}); run: git -C ${ZDOTDIR:-$HOME/.config/zsh} submodule update --init"

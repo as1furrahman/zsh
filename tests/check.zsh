@@ -108,8 +108,20 @@ check_prompt() {
   fi
 }
 
+check_missing_plugins() {
+  # a clone without --recurse-submodules: plugins/ dirs are empty
+  local copy=$TMPROOT/noplug.$RANDOM h=$(newhome) e=$TMPROOT/err.$RANDOM out lines
+  mkdir -p $copy && cp -R $REPO/*.zsh $REPO/.zshrc $REPO/.zshenv $copy/ && mkdir -p $copy/plugins
+  out=$(ZDOTDIR_UNDER_TEST=$copy _pty $h $h $e "$(S 'ls=${aliases[ls]-none}')")
+  lines=$(grep -c . $e || true)
+  if (( lines != 1 )); then fail missing_plugins "expected 1 stderr line, got $lines: $(head -c 300 $e)"
+  elif ! grep -q 'git -C .*submodule update --init' $e; then fail missing_plugins "hint lacks the submodule command: $(cat $e)"
+  elif [[ -z $(sentinel "$out" ls) ]]; then fail missing_plugins "shell unusable after hint"
+  else ok missing_plugins; fi
+}
+
 # ---------------------------------------------------------------- runner
-typeset -a ALL=(syntax silent_start startup_time prompt)
+typeset -a ALL=(syntax silent_start startup_time prompt missing_plugins)
 typeset -a todo=(${@:-$ALL})
 local c
 for c in $todo; do
