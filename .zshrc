@@ -2,16 +2,6 @@
 # Follows the XDG Base Directory specification
 
 # =========================================================
-# ZDOTDIR Fallback
-# =========================================================
-
-# /etc/zsh/zshenv exports ZDOTDIR pointing to ~/.config/zsh.
-# Fall back if invoked directly or variable was cleared.
-if [[ -z "$ZDOTDIR" ]]; then
-  ZDOTDIR="$HOME/.config/zsh"
-fi
-
-# =========================================================
 # Symlinked home (e.g. Fedora Atomic: /home -> /var/home)
 # =========================================================
 
@@ -33,12 +23,13 @@ HISTFILE="${XDG_STATE_HOME:-$HOME/.local/state}/zsh/history"
 HISTSIZE=1000000
 SAVEHIST=1000000
 
-setopt APPEND_HISTORY
 setopt HIST_IGNORE_DUPS
 setopt HIST_FIND_NO_DUPS
 setopt EXTENDED_HISTORY         # Record timestamp (epoch) and execution duration
 setopt SHARE_HISTORY            # Share history live between sessions (implies incremental append)
 setopt HIST_REDUCE_BLANKS       # Remove superfluous blanks from history commands
+
+[[ -t 0 ]] && export GPG_TTY=$TTY   # gpg pinentry on this terminal
 
 # =========================================================
 # Shell Behaviour
@@ -123,18 +114,3 @@ source "$ZDOTDIR/prompt.zsh"
 if [[ -f "$ZDOTDIR/local.zsh" ]]; then
   source "$ZDOTDIR/local.zsh"
 fi
-
-# =========================================================
-# Background Bytecode Compilation (.zwc)
-# =========================================================
-
-# Auto-compile modified config files to bytecode in background for instant sub-70ms startup
-() {
-  local f
-  for f in "$ZDOTDIR"/.zshrc "$ZDOTDIR"/.zshenv "$ZDOTDIR"/*.zsh; do
-    if [[ -f "$f" && (! -f "${f}.zwc" || "$f" -nt "${f}.zwc") ]]; then
-      zcompile "$f" 2>/dev/null &!
-    fi
-  done
-}
-

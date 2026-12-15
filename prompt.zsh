@@ -5,4 +5,3 @@
 
 export VIRTUAL_ENV_DISABLE_PROMPT=1
 PROMPT='%~ %(?..%F{red}[%?]%f )%# '
-RPROMPT=''

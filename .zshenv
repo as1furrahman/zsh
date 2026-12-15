@@ -6,14 +6,11 @@
 typeset -U PATH path
 
 # ---------- XDG base directories ----------
-# Centralizes config/cache/data locations
-export XDG_CONFIG_HOME="$HOME/.config"
-export XDG_CACHE_HOME="$HOME/.cache"
-export XDG_DATA_HOME="$HOME/.local/share"
-export XDG_STATE_HOME="$HOME/.local/state"
-
-# ---------- GPG ----------
-[[ -t 0 && -n "$TTY" ]] && export GPG_TTY="$TTY"
+# Defaults only: never override locations the system or user already set
+export XDG_CONFIG_HOME=${XDG_CONFIG_HOME:-$HOME/.config}
+export XDG_CACHE_HOME=${XDG_CACHE_HOME:-$HOME/.cache}
+export XDG_DATA_HOME=${XDG_DATA_HOME:-$HOME/.local/share}
+export XDG_STATE_HOME=${XDG_STATE_HOME:-$HOME/.local/state}
 
 # ---------- Completion Optimization ----------
 # Ubuntu's /etc/zsh/zshrc runs compinit unless this is set; .zshrc runs it again
@@ -21,14 +18,8 @@ export XDG_STATE_HOME="$HOME/.local/state"
 # one dump to build and one directory scan at startup, not two.
 skip_global_compinit=1
 
-# ---------- fff (Fast File Manager) ----------
-export DWL_FILEMGR="fff"
-export FFF_LS_COLORS=1
-export FFF_COL1=4
-export FFF_COL2=7
-export FFF_COL3=2
-export FFF_COL4=1
-export FFF_COL5=5
+# ---------- fff (file manager) ----------
+(( $+commands[fff] )) && export FFF_LS_COLORS=1 FFF_COL1=4 FFF_COL2=7 FFF_COL3=2 FFF_COL4=1 FFF_COL5=5
 
 # ---------- PATH ----------
 # Personal binaries/scripts

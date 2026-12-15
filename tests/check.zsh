@@ -11,6 +11,7 @@ typeset -g REPO=${${0:A}:h:h}
 typeset -gi FAILS=0
 typeset -g PC; (( EUID == 0 )) && PC='#' || PC='%'   # %# shows # for root
 typeset -g TMPROOT=$(mktemp -d)
+unset XDG_CONFIG_HOME XDG_CACHE_HOME XDG_DATA_HOME XDG_STATE_HOME   # each check derives them from its own HOME
 trap 'rm -rf -- $TMPROOT' EXIT
 
 ok()   { print -r -- "ok   $1" }
@@ -242,8 +243,9 @@ check_no_extended_glob() {
 }
 
 check_no_dead_vars() {
-  local v=$(zenv -- 'print -r -- ${+ZSH_PROMPT}')
-  [[ $v == 0 ]] && ok no_dead_vars || fail no_dead_vars "ZSH_PROMPT is set"
+  local v=$(zenv -- 'print -r -- ${+ZSH_PROMPT}${+DWL_FILEMGR}')
+  local fff=$(PATH=$(fakebin fff) zenv -- 'print -r -- ${+FFF_COL1}')
+  [[ $v == 00 && $fff == 0 ]] && ok no_dead_vars || fail no_dead_vars "ZSH_PROMPT,DWL_FILEMGR=$v FFF_COL1 without fff=$fff"
 }
 
 check_no_network() {
@@ -330,8 +332,30 @@ check_list_colors_no_fzf() {
   [[ $GOT[lc] == *di=* ]] && ok list_colors_no_fzf || fail list_colors_no_fzf "list-colors empty without fzf"
 }
 
+check_xdg_respected() {
+  local v=$(zenv XDG_CONFIG_HOME=/x/cfg -- 'print -r -- $XDG_CONFIG_HOME')
+  local d=$(zenv -- 'print -r -- ${XDG_CONFIG_HOME#$HOME}')
+  [[ $v == /x/cfg && $d == /.config ]] && ok xdg_respected || fail xdg_respected "set->$v unset->$d"
+}
+
+check_aliases_lean() {
+  pget 'a=${(k)aliases[(I)(diff|r|glog|ghostcfg)]}' 'rgi=${+aliases[rgi]}' 'f=${+functions[f]}'
+  local bad=()
+  [[ -n $GOT[a] ]] && bad+="dead aliases: $GOT[a]"
+  [[ $GOT[rgi] == $(( $+commands[rg] )) ]] || bad+="rgi=$GOT[rgi] but rg installed=$(( $+commands[rg] ))"
+  [[ $GOT[f] == $(( $+commands[fff] )) ]] || bad+="f()=$GOT[f] but fff installed=$(( $+commands[fff] ))"
+  (( $#bad )) && fail aliases_lean "${(j:; :)bad}" || ok aliases_lean
+}
+
+check_no_zwc() {
+  local hits=$(grep -ln zcompile $REPO/*.zsh $REPO/.zshrc $REPO/.zshenv)
+  local h=$(newhome) e=$TMPROOT/err.$RANDOM; _pty $h $h $e "$(S ready=1)" >/dev/null; sleep 1
+  local zwc=$(find $REPO $h -name '*.zwc' -newer $e 2>/dev/null)
+  [[ -z $hits && -z $zwc ]] && ok no_zwc || fail no_zwc "zcompile in: ${hits//$'\n'/ } new: ${zwc//$'\n'/ }"
+}
+
 # ---------------------------------------------------------------- runner
-typeset -a ALL=(syntax silent_start startup_time prompt missing_plugins home_symlink aliases_full no_glyphs debian_names no_tools docker_host ssh_agent no_extended_glob no_dead_vars no_network history_search vi_mode plugin_order fzf_once fzf_no_git z_completion compdump_fresh list_colors_no_fzf)
+typeset -a ALL=(syntax silent_start startup_time prompt missing_plugins home_symlink aliases_full no_glyphs debian_names no_tools docker_host ssh_agent no_extended_glob no_dead_vars no_network history_search vi_mode plugin_order fzf_once fzf_no_git z_completion compdump_fresh list_colors_no_fzf xdg_respected aliases_lean no_zwc)
 typeset -a todo=(${@:-$ALL})
 local c
 for c in $todo; do

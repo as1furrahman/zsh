@@ -4,7 +4,6 @@ if (( $+commands[eza] )); then
   alias ll='eza -lh --git'
   alias la='eza -lah --git'
   alias tree='eza --tree'
-  (( $+functions[_eza] )) && compdef _eza ls
 else
   alias ls='ls --color=auto'
   alias ll='ls -lh'
@@ -19,9 +18,7 @@ fi
 # =========================================================
 
 alias grep='grep --color=auto'
-alias r='rg'
-alias rgi='rg -i'
-alias diff='diff --color=auto'
+(( $+commands[rg] )) && alias rgi='rg -i'
 alias df='df -h'
 
 # =========================================================
@@ -31,8 +28,7 @@ alias df='df -h'
 alias -- -='cd -'            # cd - jumps to previous directory
 alias d='dirs -v | head -10'  # Show directory stack
 
-# Positive indices so typed number matches dirs -v output
-setopt NO_PUSHD_MINUS
+# Positive indices match the numbers dirs -v shows
 alias 1='cd +1'
 alias 2='cd +2'
 alias 3='cd +3'
@@ -59,12 +55,10 @@ alias 4='cd +4'
 # Git
 # =========================================================
 
-alias glog='PAGER="less -F -X" git log'
 alias gadog='PAGER="less -F -X" git log --all --decorate --oneline --graph'
 
-# Dotfiles repo management (the two repos that actually exist)
+# This config's own repo
 [[ -d "$ZDOTDIR/.git" ]] && alias dotfiles='git -C "$ZDOTDIR"'
-[[ -d "$HOME/.local/share/ghost/.git" ]] && alias ghostcfg='git -C "$HOME/.local/share/ghost"'
 
 # =========================================================
 # Help Formatter (BreadOnPenguins bathelp)
@@ -75,5 +69,5 @@ if [[ -n $_bat ]]; then
   alias bathelp="$_bat --plain --language=help"
   help() { "$@" --help 2>&1 | bathelp }
 else
-  help() { "$@" --help 2>&1 | ${PAGER:-less} }
+  help() { "$@" --help 2>&1 | ${PAGER:-${commands[less]:-more}} }
 fi
