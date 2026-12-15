@@ -6,7 +6,7 @@ typeset -ga _zplugin_missing=()
 _zplugin_load() {
   local f=$ZDOTDIR/plugins/$1/$1.plugin.zsh
   [[ -f $f ]] || f=$ZDOTDIR/plugins/$1/$1.zsh
-  [[ -f $f ]] && source $f || { _zplugin_missing+=$1; return 1 }
+  if [[ -f $f ]]; then source $f; else _zplugin_missing+=$1; return 1; fi
 }
 
 # fzf-tab first; it replaces the native menu, so turn that off only when it loads

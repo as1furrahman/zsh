@@ -28,6 +28,7 @@ setopt HIST_FIND_NO_DUPS
 setopt EXTENDED_HISTORY         # Record timestamp (epoch) and execution duration
 setopt SHARE_HISTORY            # Share history live between sessions (implies incremental append)
 setopt HIST_REDUCE_BLANKS       # Remove superfluous blanks from history commands
+setopt HIST_IGNORE_SPACE        # ' cmd' (leading space) is not saved: for secrets
 
 [[ -t 0 ]] && export GPG_TTY=$TTY   # gpg pinentry on this terminal
 
@@ -71,8 +72,9 @@ zstyle ':completion:*' list-colors ${(s.:.)LS_COLORS}
 # zoxide after compinit, so `z` gets completion. Init script cached: no fork per start.
 if (( $+commands[zoxide] )); then
   _zoxide_cache="${XDG_CACHE_HOME:-$HOME/.cache}/zsh/zoxide.zsh"
-  [[ -f $_zoxide_cache && $_zoxide_cache -nt $commands[zoxide] ]] || zoxide init zsh >| $_zoxide_cache
-  source $_zoxide_cache
+  # -s: an empty cache (failed init) is rebuilt, never kept
+  [[ -s $_zoxide_cache && $_zoxide_cache -nt $commands[zoxide] ]] || zoxide init zsh >| $_zoxide_cache || rm -f $_zoxide_cache
+  [[ -s $_zoxide_cache ]] && source $_zoxide_cache
   unset _zoxide_cache
 fi
 

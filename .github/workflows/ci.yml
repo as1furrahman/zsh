@@ -28,6 +28,9 @@ jobs:
           - name: Alpine (busybox)
             image: alpine:latest
             setup: apk add zsh git python3 eza bat fd fzf zoxide neovim
+          - name: Ubuntu 22.04 (zsh 5.8)
+            image: ubuntu:22.04
+            setup: apt-get update && apt-get install -y zsh git python3 bat fd-find fzf zoxide neovim
           - name: Minimal (zsh + git only)
             image: ubuntu:24.04
             setup: apt-get update && apt-get install -y zsh git python3

@@ -32,6 +32,8 @@ _zsh_bindings() {
     for k in '^[[3~' $terminfo[kdch1]; do bindkey -M $km $k delete-char; done
     bindkey -M $km '^[[3;5~' kill-word   # Ctrl+Delete
   done
-  bindkey -M vicmd 'k' up-line-or-beginning-search
-  bindkey -M vicmd 'j' down-line-or-beginning-search
+  for k in k '^[[A' '^[OA'; do bindkey -M vicmd $k up-line-or-beginning-search; done
+  for k in j '^[[B' '^[OB'; do bindkey -M vicmd $k down-line-or-beginning-search; done
+  # Shift+Tab: previous entry in the native menu (fzf-tab's fzf menu handles keys itself)
+  (( $+widgets[fzf-tab-complete] )) || { bindkey -M emacs '^[[Z' reverse-menu-complete; bindkey -M viins '^[[Z' reverse-menu-complete; }
 }

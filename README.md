@@ -53,8 +53,11 @@ Fedora Atomic tip: neovim's weak dependencies pull in gcc and nodejs. Set
 - `Ctrl+T` / `Ctrl+F` - find files, with / without hidden ones (fd)
 - `Up` / `Down` - history search by the start of what you have typed
 - `Ctrl+\` - toggle autosuggestions
+- `Home` / `End` / `Delete` / `Ctrl+Delete` - work in every terminal
+- ` command` (leading space) - not saved to history
 
-Vi mode is opt-in: `export ZSH_VI=1` before zsh starts (e.g. in `~/.zshenv`). It is zsh's built-in vi mode, no plugin.
+Vi mode is opt-in: `export ZSH_VI=1` before zsh starts (e.g. in `~/.zshenv`). It is zsh's built-in vi mode, no plugin. Without it the shell is always emacs mode, even when
+`$EDITOR` is vim/nvim (zsh would otherwise switch to vi mode on its own).
 
 ## Local overrides
 

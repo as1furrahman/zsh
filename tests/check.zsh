@@ -204,6 +204,8 @@ check_no_tools() {
   [[ $GOT[ctrlf] == *_fzf_file_no_hidden* ]] && bad+="^F bound to fzf widget"
   [[ $GOT[tab] == *fzf-tab* ]] && bad+="Tab bound to fzf-tab"
   [[ -n $GOT[man] ]] && bad+="MANPAGER set ($GOT[man])"
+  ENV_EXTRA=(PATH=$d); pget 'st=$(bindkey "^[[Z")'; ENV_EXTRA=()
+  [[ $GOT[st] == *reverse-menu-complete ]] || bad+="Shift+Tab ($GOT[st])"
   (( $#bad )) && fail no_tools "${(j:; :)bad}" || ok no_tools
 }
 
@@ -379,8 +381,40 @@ check_nav_keys() {
   (( $#bad )) && fail nav_keys "${(j: :)bad}" || ok nav_keys
 }
 
+check_comfort() {
+  # history skips space-prefixed commands; vicmd arrows search like insert mode; Shift+Tab goes back
+  # in the native menu (with fzf-tab, fzf handles keys itself)
+  ENV_EXTRA=(ZSH_VI=1)
+  pget 'his=$options[histignorespace]' 'va=$(bindkey -M vicmd "^[[A")' 'vb=$(bindkey -M vicmd "^[OB")' \
+       'st=$(bindkey -M viins "^[[Z")' 'ftb=${+widgets[fzf-tab-complete]}'
+  ENV_EXTRA=()
+  local bad=()
+  [[ $GOT[his] == on ]] || bad+="HIST_IGNORE_SPACE=$GOT[his]"
+  [[ $GOT[va] == *up-line-or-beginning-search ]] || bad+="vicmd Up ($GOT[va])"
+  [[ $GOT[vb] == *down-line-or-beginning-search ]] || bad+="vicmd Down ($GOT[vb])"
+  [[ $GOT[ftb] == 1 || $GOT[st] == *reverse-menu-complete ]] || bad+="Shift+Tab ($GOT[st])"
+  (( $#bad )) && fail comfort "${(j:; :)bad}" || ok comfort
+}
+
+check_plugin_error_not_missing() {
+  # a plugin that exists but fails while loading must not be reported as "missing"
+  local copy=$TMPROOT/perr.$RANDOM h=$(newhome) e=$TMPROOT/err.$RANDOM
+  mkdir -p $copy/plugins/zsh-autosuggestions && cp -R $REPO/*.zsh $REPO/.zshrc $REPO/.zshenv $copy/
+  print 'return 1' > $copy/plugins/zsh-autosuggestions/zsh-autosuggestions.zsh
+  ZDOTDIR_UNDER_TEST=$copy _pty $h $h $e "$(S ready=1)" >/dev/null
+  grep -q 'missing plugins.*zsh-autosuggestions' $e && fail plugin_error_not_missing "reported as missing: $(cat $e)" || ok plugin_error_not_missing
+}
+
+check_zoxide_cache_heal() {
+  (( $+commands[zoxide] )) || { ok "zoxide_cache_heal (skipped: no zoxide)"; return }
+  local h=$(newhome) e=$TMPROOT/err.$RANDOM out
+  mkdir -p $h/.cache/zsh && : > $h/.cache/zsh/zoxide.zsh   # empty, newer than the binary
+  out=$(_pty $h $h $e "$(S 'z=${+functions[z]}')")
+  [[ $(sentinel "$out" z) == 1 ]] && ok zoxide_cache_heal || fail zoxide_cache_heal "empty cache kept, no z"
+}
+
 # ---------------------------------------------------------------- runner
-typeset -a ALL=(syntax silent_start startup_time prompt missing_plugins home_symlink aliases_full no_glyphs debian_names no_tools docker_host ssh_agent no_extended_glob no_dead_vars no_network history_search vi_mode plugin_order fzf_once fzf_no_git z_completion compdump_fresh list_colors_no_fzf xdg_respected aliases_lean no_zwc fzf_tab_completion nav_keys)
+typeset -a ALL=(syntax silent_start startup_time prompt missing_plugins home_symlink aliases_full no_glyphs debian_names no_tools docker_host ssh_agent no_extended_glob no_dead_vars no_network history_search vi_mode plugin_order fzf_once fzf_no_git z_completion compdump_fresh list_colors_no_fzf xdg_respected aliases_lean no_zwc fzf_tab_completion nav_keys comfort plugin_error_not_missing zoxide_cache_heal)
 typeset -a todo=(${@:-$ALL})
 local c
 for c in $todo; do
