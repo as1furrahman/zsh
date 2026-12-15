@@ -45,19 +45,6 @@ setopt PUSHD_SILENT            # Don't print directory stack after pushd/popd
 # Smart Directory Navigation & Tools
 # =========================================================
 
-# lf reads LF_ICONS as one colon-separated string.
-# Cached to avoid spawning awk subprocesses on every interactive shell launch.
-if [[ -z "$LF_ICONS" && -f ~/.config/lf/icons ]]; then
-  _lf_cache="${XDG_CACHE_HOME:-$HOME/.cache}/zsh/lf_icons"
-  if [[ ! -f "$_lf_cache" || ~/.config/lf/icons -nt "$_lf_cache" ]]; then
-    mkdir -p "${_lf_cache:h}"
-    awk '!/^#/ && NF >= 2 { printf "%s:%s:", $1, $2 }' ~/.config/lf/icons > "$_lf_cache"
-  fi
-  LF_ICONS=$(<"$_lf_cache")
-  export LF_ICONS
-  unset _lf_cache
-fi
-
 # Initialize zoxide via compiled cache (avoids subshell eval on every boot)
 if command -v zoxide >/dev/null 2>&1; then
   _zoxide_cache="${XDG_CACHE_HOME:-$HOME/.cache}/zsh/zoxide.zsh"
@@ -155,14 +142,3 @@ fi
   done
 }
 
-# Fast Node.js static PATH & lazy-loaded NVM (sub-millisecond shell startup)
-export PATH="$HOME/.config/nvm/versions/node/v24.22.1/bin:$PATH"
-export NVM_DIR="$HOME/.config/nvm"
-nvm() {
-  unset -f nvm
-  [ -s "$NVM_DIR/nvm.sh" ] && \. "$NVM_DIR/nvm.sh"
-  nvm "$@"
-}
-
-# opencode
-export PATH=/home/asif/.opencode/bin:$PATH

@@ -40,21 +40,6 @@ alias 2='cd +2'
 alias 3='cd +3'
 alias 4='cd +4'
 
-# lf integration (terminal file manager directory following)
-lf() {
-  local tmp dir
-  tmp=$(mktemp) || return 1
-  {
-    command lf -last-dir-path="$tmp" "$@"
-    if [[ -f "$tmp" ]]; then
-      dir=$(< "$tmp")
-      [[ -d "$dir" && "$dir" != "$PWD" ]] && cd "$dir"
-    fi
-  } always {
-    rm -f "$tmp"
-  }
-}
-
 # fff integration (suckless fast file manager with cd on exit)
 f() {
   fff "$@"
