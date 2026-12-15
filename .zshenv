@@ -66,6 +66,7 @@ if [[ -z ${SSH_AUTH_SOCK-} ]]; then
   done
   unset _sock
 fi
+
 # ---------- Cargo / Rust ----------
 [[ -f "$HOME/.cargo/env" ]] && . "$HOME/.cargo/env"
 
