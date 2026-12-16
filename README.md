@@ -1,12 +1,11 @@
 # zsh [![CI](https://github.com/as1furrahman/zsh/actions/workflows/ci.yml/badge.svg)](https://github.com/as1furrahman/zsh/actions/workflows/ci.yml)
 
-Minimal, classic zsh configuration for Fedora (including Atomic) and Arch. No installer, no frameworks,
-no icon fonts. It adapts to whatever is installed: missing tools fall back to
-the plain commands, never to errors.
+Minimal zsh configuration for Fedora (including Atomic) and Arch. No frameworks, no icon fonts;
+missing tools fall back to plain commands.
 
 ```
-~/Projects/zsh %            normal prompt
-~/Projects/zsh [1] %        after a failed command (exit code in red)
+~/Projects/zsh %            prompt
+~/Projects/zsh [1] %        after a failed command
 (.venv) ~/Projects/zsh %    inside a Python virtualenv
 ```
 
@@ -18,84 +17,61 @@ echo 'export ZDOTDIR="$HOME/.config/zsh"; . "$ZDOTDIR/.zshenv"' > ~/.zshenv
 chsh -s "$(command -v zsh)"
 ```
 
-Log out and back in. Nothing needs root, nothing is written to `/etc`.
-
-### Optional tools
-
-All optional. Install what you like; the config picks up whatever is present.
+Optional tools:
 
 | System | Command |
 |---|---|
-| Arch | `sudo pacman -S --needed zsh git eza bat fd fzf zoxide neovim` |
-| Fedora | `sudo dnf install zsh git eza bat fd-find fzf zoxide neovim` |
-| Fedora Atomic | `rpm-ostree install zsh eza bat fd-find fzf zoxide neovim`, then reboot |
+| Arch | `sudo pacman -S --needed eza bat fd fzf zoxide ripgrep neovim` |
+| Fedora | `sudo dnf install eza bat fd-find fzf zoxide ripgrep neovim` |
+| Fedora Atomic | `rpm-ostree install eza bat fd-find fzf zoxide ripgrep neovim` |
 
-Fedora Atomic tip: neovim's weak dependencies pull in gcc and nodejs. Set
-`Recommends=false` in `/etc/rpm-ostreed.conf` (then `rpm-ostree reload`) to skip them.
+## Keys
 
-## What adapts
-
-| Feature | With the tool | Without it |
-|---|---|---|
-| `ls`, `ll`, `la` | eza (no icons) | `ls --color=auto` |
-| `help <cmd>`, man pages | bat | pager, man |
-| `vim`, `$EDITOR` | nvim | vim, then vi |
-| Ctrl+R / Ctrl+T, Tab | fzf (+ fzf-tab) | zsh's own history search and completion |
-| file search in fzf | fd | find |
-| `z <dir>` | zoxide | - |
-| `f` (file manager, cd on exit) | fff | - |
-
-## Shortcuts
-
-- `Tab` - fuzzy completion (fzf-tab); `**<Tab>` - fzf file completion
-- `Ctrl+R` - search history (fzf)
-- `Ctrl+T` - find files, including hidden ones (fd)
-- `Alt+C` - fuzzy cd into a subfolder (fzf)
-- `Up` / `Down` - history search by the start of what you have typed
-- `Right` / `Ctrl+F` - accept the grey suggestion; `Ctrl+\` - toggle suggestions
-- `Ctrl+Left` / `Ctrl+Right` - jump by word
-- `Home` / `End` / `Delete` / `Ctrl+Delete` - work in every terminal
-- ` command` (leading space) - not saved to history
-
-Vi mode is opt-in: `export ZSH_VI=1` before zsh starts (e.g. in `~/.zshenv`). It is zsh's built-in vi mode, no plugin. Without it the shell is always emacs mode, even when
-`$EDITOR` is vim/nvim (zsh would otherwise switch to vi mode on its own).
+| Key | Action |
+|---|---|
+| `Tab`, `**<Tab>` | Fuzzy completion |
+| `Ctrl+R` / `Ctrl+T` / `Alt+C` | History / files / directories (fzf) |
+| `Up` / `Down` | History search by prefix |
+| `Right`, `Ctrl+F` / `Ctrl+\` | Accept / toggle suggestion |
+| `Ctrl+Left` / `Ctrl+Right` | Move by word |
+| `Home` / `End` / `Delete` / `Ctrl+Delete` | Line navigation |
 
 ## Aliases
 
-- `ll`, `la` - long listing (eza with git status, or ls)
-- `-` - previous directory; `d` - directory stack; `1`..`4` - jump to a stack entry
-- `help <cmd>` - colored `--help` output
-- `rgi` - case-insensitive ripgrep; `gadog` - graph of all git branches
-- `dotfiles <git args>` - git for this config's repo
+| Alias | Action |
+|---|---|
+| `ll`, `la` | Long listing |
+| `-`, `d`, `1`..`4` | Previous directory, directory stack, jump |
+| `z <dir>` | Jump to a frequent directory (zoxide) |
+| `f` | File manager, cd on exit (fff) |
+| `help <cmd>` | Highlighted `--help` |
+| `rgi`, `gadog`, `dotfiles` | `rg -i`, git graph, git for this repo |
 
-## Local overrides
+## Configuration
 
-Put machine-specific settings in `~/.config/zsh/local.zsh` (git-ignored, loaded last).
+- `ZSH_VI=1`: vi mode (default: emacs)
+- `local.zsh`: machine-specific settings, git-ignored, loaded last
+- Commands with a leading space are not saved to history
+- Terminals skip `/etc/zshrc`; login shells still read `/etc/profile`
 
 ## Plugins
 
-Git submodules in `plugins/`, pinned to exact commits: fzf-tab (only used with
-fzf), zsh-autosuggestions, zsh-syntax-highlighting. Startup never touches the network.
+fzf-tab, zsh-autosuggestions and zsh-syntax-highlighting, as pinned git submodules in `plugins/`.
 
-- Cloned without `--recurse-submodules`? `git -C ~/.config/zsh submodule update --init`
-- Update one: `git -C ~/.config/zsh submodule update --remote plugins/<name>`, test, commit.
+```sh
+git -C ~/.config/zsh submodule update --init                       # after a plain clone
+git -C ~/.config/zsh submodule update --remote plugins/<name>      # update one
+```
 
-## System files
+## Tests
 
-Terminals skip the distro's interactive rc files (`/etc/zshrc` on Fedora):
-the session already has their environment, and Fedora's would add a `which`
-alias and about 25 ms per terminal. Login shells (display manager, TTY, SSH)
-still read `/etc/zprofile` and `/etc/profile`.
+```sh
+zsh tests/check.zsh
+```
 
 ## Uninstall
 
 ```sh
 chsh -s /bin/bash
-rm ~/.zshenv
-rm -rf ~/.config/zsh ~/.cache/zsh ~/.local/state/zsh
+rm -rf ~/.zshenv ~/.config/zsh ~/.cache/zsh ~/.local/state/zsh
 ```
-
-## Tests
-
-`zsh tests/check.zsh` runs every check (needs python3 or `script`). Each check
-uses a throwaway `HOME`, so your history is never touched.
