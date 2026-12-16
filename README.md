@@ -1,12 +1,13 @@
 # zsh [![CI](https://github.com/as1furrahman/zsh/actions/workflows/ci.yml/badge.svg)](https://github.com/as1furrahman/zsh/actions/workflows/ci.yml)
 
-Minimal, classic zsh configuration for any Linux (Linux only; macOS is not supported). No installer, no frameworks,
+Minimal, classic zsh configuration for Fedora (including Atomic) and Arch. No installer, no frameworks,
 no icon fonts. It adapts to whatever is installed: missing tools fall back to
 the plain commands, never to errors.
 
 ```
 ~/Projects/zsh %            normal prompt
 ~/Projects/zsh [1] %        after a failed command (exit code in red)
+(.venv) ~/Projects/zsh %    inside a Python virtualenv
 ```
 
 ## Install
@@ -28,8 +29,6 @@ All optional. Install what you like; the config picks up whatever is present.
 | Arch | `sudo pacman -S --needed zsh git eza bat fd fzf zoxide neovim` |
 | Fedora | `sudo dnf install zsh git eza bat fd-find fzf zoxide neovim` |
 | Fedora Atomic | `rpm-ostree install zsh eza bat fd-find fzf zoxide neovim`, then reboot |
-| Ubuntu / Debian | `sudo apt install zsh git bat fd-find fzf zoxide neovim` (+ `eza` where available) |
-| Alpine | `doas apk add zsh git eza bat fd fzf zoxide neovim` |
 
 Fedora Atomic tip: neovim's weak dependencies pull in gcc and nodejs. Set
 `Recommends=false` in `/etc/rpm-ostreed.conf` (then `rpm-ostree reload`) to skip them.
@@ -38,26 +37,36 @@ Fedora Atomic tip: neovim's weak dependencies pull in gcc and nodejs. Set
 
 | Feature | With the tool | Without it |
 |---|---|---|
-| `ls`, `ll`, `la`, `tree` | eza (no icons) | `ls --color=auto`; no `tree` alias |
-| `cat`, `help <cmd>`, man pages | bat (or `batcat` on Debian/Ubuntu) | plain `cat`, pager, man |
+| `ls`, `ll`, `la` | eza (no icons) | `ls --color=auto` |
+| `help <cmd>`, man pages | bat | pager, man |
 | `vim`, `$EDITOR` | nvim | vim, then vi |
-| Ctrl+R / Ctrl+T / Ctrl+F, Tab | fzf (+ fzf-tab) | zsh's own history search and completion |
-| file search in fzf | fd (or `fdfind`) | find |
+| Ctrl+R / Ctrl+T, Tab | fzf (+ fzf-tab) | zsh's own history search and completion |
+| file search in fzf | fd | find |
 | `z <dir>` | zoxide | - |
 | `f` (file manager, cd on exit) | fff | - |
 
 ## Shortcuts
 
-- `Tab` - fuzzy completion (fzf-tab)
+- `Tab` - fuzzy completion (fzf-tab); `**<Tab>` - fzf file completion
 - `Ctrl+R` - search history (fzf)
-- `Ctrl+T` / `Ctrl+F` - find files, with / without hidden ones (fd)
+- `Ctrl+T` - find files, including hidden ones (fd)
+- `Alt+C` - fuzzy cd into a subfolder (fzf)
 - `Up` / `Down` - history search by the start of what you have typed
-- `Ctrl+\` - toggle autosuggestions
+- `Right` / `Ctrl+F` - accept the grey suggestion; `Ctrl+\` - toggle suggestions
+- `Ctrl+Left` / `Ctrl+Right` - jump by word
 - `Home` / `End` / `Delete` / `Ctrl+Delete` - work in every terminal
 - ` command` (leading space) - not saved to history
 
 Vi mode is opt-in: `export ZSH_VI=1` before zsh starts (e.g. in `~/.zshenv`). It is zsh's built-in vi mode, no plugin. Without it the shell is always emacs mode, even when
 `$EDITOR` is vim/nvim (zsh would otherwise switch to vi mode on its own).
+
+## Aliases
+
+- `ll`, `la` - long listing (eza with git status, or ls)
+- `-` - previous directory; `d` - directory stack; `1`..`4` - jump to a stack entry
+- `help <cmd>` - colored `--help` output
+- `rgi` - case-insensitive ripgrep; `gadog` - graph of all git branches
+- `dotfiles <git args>` - git for this config's repo
 
 ## Local overrides
 
@@ -71,12 +80,12 @@ fzf), zsh-autosuggestions, zsh-syntax-highlighting. Startup never touches the ne
 - Cloned without `--recurse-submodules`? `git -C ~/.config/zsh submodule update --init`
 - Update one: `git -C ~/.config/zsh submodule update --remote plugins/<name>`, test, commit.
 
-## Upgrading from the old installer
+## System files
 
-Older versions installed `/etc/zsh/zshenv` (and `/etc/zshenv` on Fedora) and kept
-a copy as `<file>.bak.<date>`. This version doesn't need it: restore the backup
-(`sudo mv /etc/zshenv.bak.<date> /etc/zshenv`) or delete the file if your distro
-didn't ship one.
+Terminals skip the distro's interactive rc files (`/etc/zshrc` on Fedora):
+the session already has their environment, and Fedora's would add a `which`
+alias and about 25 ms per terminal. Login shells (display manager, TTY, SSH)
+still read `/etc/zprofile` and `/etc/profile`.
 
 ## Uninstall
 

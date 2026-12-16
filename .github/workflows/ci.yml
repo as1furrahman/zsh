@@ -2,9 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [ main ]
   pull_request:
-    branches: [ main ]
   workflow_dispatch:
 
 jobs:
@@ -16,24 +14,18 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - name: Ubuntu (full)
-            image: ubuntu:24.04
-            setup: apt-get update && apt-get install -y zsh git python3 eza bat fd-find fzf zoxide neovim
           - name: Arch (full)
             image: archlinux:latest
             setup: pacman -Syu --noconfirm zsh git python eza bat fd fzf zoxide neovim
           - name: Fedora (full)
             image: fedora:latest
             setup: dnf install -y zsh git python3 eza bat fd-find fzf zoxide neovim
-          - name: Alpine (busybox)
-            image: alpine:latest
-            setup: apk add zsh git python3 eza bat fd fzf zoxide neovim
-          - name: Ubuntu 22.04 (zsh 5.8)
-            image: ubuntu:22.04
-            setup: apt-get update && apt-get install -y zsh git python3 bat fd-find fzf zoxide neovim
-          - name: Minimal (zsh + git only)
-            image: ubuntu:24.04
-            setup: apt-get update && apt-get install -y zsh git python3
+          - name: Arch (minimal)
+            image: archlinux:latest
+            setup: pacman -Syu --noconfirm zsh git python
+          - name: Fedora (minimal)
+            image: fedora:latest
+            setup: dnf install -y zsh git python3
     steps:
       - name: Install packages
         run: ${{ matrix.setup }}
@@ -47,8 +39,3 @@ jobs:
         env:
           CHECK_MAX_STARTUP: "0.5"   # shared runners are slower than a desktop
         run: zsh tests/check.zsh
-
-      - name: Vi mode loads (ZSH_VI=1)
-        run: |
-          export HOME=$(mktemp -d) ZDOTDIR=$PWD ZSH_VI=1
-          zsh -i -c 'bindkey -lL main' 2>/dev/null | grep -q viins

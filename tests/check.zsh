@@ -144,7 +144,7 @@ fakebin() {
   done
   print -r -- $d
 }
-typeset -ga OPTIONAL=(eza bat batcat fd fdfind fzf zoxide nvim fff)
+typeset -ga OPTIONAL=(eza bat fd fzf zoxide nvim fff)
 
 # Ask a pty shell for alias/var values via sentinels; sets assoc GOT.
 typeset -gA GOT
@@ -162,9 +162,10 @@ check_aliases_full() {
   local e=$TMPROOT/err.$RANDOM bad=(); probe $e
   [[ $GOT[ls] == *--icons* ]] && bad+="ls has --icons"
   (( $+commands[eza] )) && [[ $GOT[ls] != eza* ]] && bad+="ls!=eza ($GOT[ls])"
-  (( $+commands[bat] )) && [[ $GOT[cat] != bat* ]] && bad+="cat!=bat"
+  [[ -n $GOT[cat] ]] && bad+="cat aliased ($GOT[cat]): breaks cat -v/-e/-s"
   (( $+commands[nvim] )) && [[ $GOT[vim] != nvim ]] && bad+="vim!=nvim"
   (( $+commands[fff] )) && [[ $GOT[f] != 1 ]] && bad+="f() missing"
+  [[ $GOT[ctrlf] == *forward-char ]] || bad+="^F is ($GOT[ctrlf]), not forward-char (accepts suggestions)"
   (( $#bad )) && fail aliases_full "${(j:; :)bad}" || ok aliases_full
 }
 
@@ -181,18 +182,6 @@ PY
   [[ -n $hits ]] && fail no_glyphs "${(f)hits}" || ok no_glyphs
 }
 
-check_debian_names() {
-  (( $+commands[bat] && $+commands[fd] )) || { ok "debian_names (skipped: needs bat+fd to fake)"; return }
-  local d=$(fakebin bat batcat fd fdfind) e=$TMPROOT/err.$RANDOM
-  ln -s $commands[bat] $d/batcat; ln -s $commands[fd] $d/fdfind
-  ENV_EXTRA=(PATH=$d); probe $e; ENV_EXTRA=()
-  local bad=()
-  [[ $GOT[cat] == batcat* ]] || bad+="cat=($GOT[cat])"
-  [[ $GOT[fzfcmd] == fdfind* ]] || bad+="FZF_DEFAULT_COMMAND=($GOT[fzfcmd])"
-  [[ $GOT[man] == *batcat* ]] || bad+="MANPAGER=($GOT[man])"
-  (( $#bad )) && fail debian_names "${(j:; :)bad}" || ok debian_names
-}
-
 check_no_tools() {
   local d=$(fakebin $OPTIONAL) e=$TMPROOT/err.$RANDOM bad=()
   ENV_EXTRA=(PATH=$d); probe $e; ENV_EXTRA=()
@@ -201,7 +190,6 @@ check_no_tools() {
   [[ $GOT[cat] == bat* ]] && bad+="cat=bat"
   [[ $GOT[vim] == nvim ]] && bad+="vim=nvim"
   [[ $GOT[ed] == nvim ]] && bad+="EDITOR=nvim"
-  [[ $GOT[ctrlf] == *_fzf_file_no_hidden* ]] && bad+="^F bound to fzf widget"
   [[ $GOT[tab] == *fzf-tab* ]] && bad+="Tab bound to fzf-tab"
   [[ -n $GOT[man] ]] && bad+="MANPAGER set ($GOT[man])"
   ENV_EXTRA=(PATH=$d); pget 'st=$(bindkey "^[[Z")'; ENV_EXTRA=()
@@ -215,17 +203,6 @@ zenv() {
   env -i PATH=$PATH HOME=$(newhome) ZDOTDIR=$REPO $kv zsh -c "$1" 2>&1
 }
 mksock() { python3 -I -c 'import socket,sys; s=socket.socket(socket.AF_UNIX); s.bind(sys.argv[1])' $1 }
-
-check_docker_host() {
-  local r=$TMPROOT/run.$RANDOM bad=() v; mkdir -p $r/podman; mksock $r/podman/podman.sock
-  v=$(zenv XDG_RUNTIME_DIR=$r DOCKER_HOST=tcp://mine:2375 -- 'print -r -- $DOCKER_HOST')
-  [[ $v == tcp://mine:2375 ]] || bad+="user DOCKER_HOST overridden -> $v"
-  if [[ ! -S /var/run/docker.sock ]]; then
-    v=$(zenv XDG_RUNTIME_DIR=$r -- 'print -r -- ${DOCKER_HOST-}')
-    [[ $v == unix://$r/podman/podman.sock ]] || bad+="podman default not set ($v)"
-  fi
-  (( $#bad )) && fail docker_host "${(j:; :)bad}" || ok docker_host
-}
 
 check_ssh_agent() {
   local r=$TMPROOT/run.$RANDOM bad=() v; mkdir -p $r/gcr; mksock $r/gcr/ssh
@@ -245,9 +222,27 @@ check_no_extended_glob() {
 }
 
 check_no_dead_vars() {
-  local v=$(zenv -- 'print -r -- ${+ZSH_PROMPT}${+DWL_FILEMGR}')
   local fff=$(PATH=$(fakebin fff) zenv -- 'print -r -- ${+FFF_COL1}')
-  [[ $v == 00 && $fff == 0 ]] && ok no_dead_vars || fail no_dead_vars "ZSH_PROMPT,DWL_FILEMGR=$v FFF_COL1 without fff=$fff"
+  [[ $fff == 0 ]] && ok no_dead_vars || fail no_dead_vars "FFF_COL1 set without fff"
+}
+
+check_clean_status() {
+  # startup files must not leak a failed test's status into $? (scripts, zsh -c)
+  local v=$(zenv -- 'print -r -- $?')
+  [[ $v == 0 ]] && ok clean_status || fail clean_status "\$? after .zshenv is $v"
+}
+
+check_no_global_rcs() {
+  # terminals skip /etc/zshrc (session env comes from the login shell); login shells keep /etc files
+  local h=$(newhome) e=$TMPROOT/err.$RANDOM out bad=() v
+  out=$(_pty $h $h $e "$(S 'g=$options[globalrcs]')" "$(S 'w=$(whence -w which)')")
+  [[ $(sentinel "$out" g) == off ]] || bad+="interactive globalrcs=$(sentinel "$out" g)"
+  [[ $(sentinel "$out" w) == "which: builtin" ]] || bad+="which is $(sentinel "$out" w)"
+  v=$(env -i PATH=$PATH HOME=$h ZDOTDIR=$REPO zsh -lc 'print -r -- $options[globalrcs]' 2>&1)
+  [[ $v == on ]] || bad+="login globalrcs=$v"
+  v=$(env -i PATH=$PATH HOME=$h ZDOTDIR=$REPO TERM=dumb zsh -lic 'whence -w which' 2>/dev/null | tail -1)
+  [[ $v == "which: builtin" ]] || bad+="login which is $v"
+  (( $#bad )) && fail no_global_rcs "${(j:; :)bad}" || ok no_global_rcs
 }
 
 check_no_network() {
@@ -321,7 +316,7 @@ check_z_completion() {
 check_compdump_fresh() {
   local h=$(newhome) d
   HOME=$h ZDOTDIR=$REPO zsh -ic exit >/dev/null 2>&1
-  d=$h/.cache/zsh/zcompdump; touch -d @$(( $(date +%s) - 172800 )) $d   # @epoch: GNU and BusyBox
+  d=$h/.cache/zsh/zcompdump; touch -d @$(( $(date +%s) - 172800 )) $d
   HOME=$h ZDOTDIR=$REPO zsh -ic exit >/dev/null 2>&1
   local age=$(( $(date +%s) - $(stat -c %Y $d) ))
   (( age < 60 )) && ok compdump_fresh || fail compdump_fresh "dump is ${age}s old after a full compinit"
@@ -405,16 +400,56 @@ check_plugin_error_not_missing() {
   grep -q 'missing plugins.*zsh-autosuggestions' $e && fail plugin_error_not_missing "reported as missing: $(cat $e)" || ok plugin_error_not_missing
 }
 
-check_zoxide_cache_heal() {
-  (( $+commands[zoxide] )) || { ok "zoxide_cache_heal (skipped: no zoxide)"; return }
+check_aliases_work() {
+  # help prints --help text; ll/la have no eza header; tree/bathelp gone; f returns 0 when fff stays put
+  local d=$TMPROOT/fff.$RANDOM h bad=() v; mkdir -p $d
+  print -r -- '#!/bin/sh
+mkdir -p "$HOME/.cache/fff"; printf "%s\n" "$PWD" > "$HOME/.cache/fff/.fff_d"' > $d/fff; chmod +x $d/fff
+  ENV_EXTRA=(PATH=$d:$PATH)
+  pget 'help=$(help ls 2>&1 | grep -c -i usage)' 'll=${aliases[ll]-}' 'la=${aliases[la]-}' \
+       'gone=${+aliases[tree]}${+aliases[bathelp]}' 'f=$(f >/dev/null 2>&1; print $?)'
+  ENV_EXTRA=()
+  (( $GOT[help] > 0 )) || bad+="help ls printed no usage"
+  [[ $GOT[ll] == eza*-*h* || $GOT[la] == eza*-*h* ]] && bad+="eza ll/la have -h, a header row ($GOT[ll] / $GOT[la])"
+  [[ $GOT[gone] == 00 ]] || bad+="tree/bathelp still aliased ($GOT[gone])"
+  [[ $GOT[f] == 0 ]] || bad+="f returned $GOT[f] after fff stayed put"
+  (( $#bad )) && fail aliases_work "${(j:; :)bad}" || ok aliases_work
+}
+
+check_no_leftovers() {
+  # one-time loaders leave nothing behind; venvs may show in the prompt
+  pget 'fzf=${(k)parameters[(I)_fzf_*|_FZF_*]}' 'plug=${+functions[_zplugin_load]}${+parameters[_zplugin_missing]}' \
+       'venv=${+VIRTUAL_ENV_DISABLE_PROMPT}'
+  local bad=()
+  [[ -z $GOT[fzf] ]] || bad+="fzf.zsh left: $GOT[fzf]"
+  [[ $GOT[plug] == 00 ]] || bad+="plugin loader left ($GOT[plug])"
+  [[ $GOT[venv] == 0 ]] || bad+="VIRTUAL_ENV_DISABLE_PROMPT set: venvs hidden"
+  (( $#bad )) && fail no_leftovers "${(j:; :)bad}" || ok no_leftovers
+}
+
+check_local_status() {
+  # local.zsh is loaded last: its failing last line must not color the first prompt
+  local copy=$TMPROOT/local.$RANDOM h=$(newhome) e=$TMPROOT/err.$RANDOM out bad=()
+  mkdir -p $copy && cp -R $REPO/*.zsh $REPO/.zshrc $REPO/.zshenv $copy/ && ln -s $REPO/plugins $copy/plugins
+  print -r -- 'LOCAL_SEEN=1; false' > $copy/local.zsh
+  out=$(ZDOTDIR_UNDER_TEST=$copy _pty $h $h $e "$(S 's=$?')" "$(S 'l=${LOCAL_SEEN-}')")
+  [[ $(sentinel "$out" s) == 0 ]] || bad+="first status $(sentinel "$out" s)"
+  [[ $(sentinel "$out" l) == 1 ]] || bad+="local.zsh not loaded"
+  (( $#bad )) && fail local_status "${(j:; :)bad}" || ok local_status
+}
+
+check_zoxide_live() {
+  # init runs live: /usr mtimes are 1970 on Fedora Atomic, so a cache could never be invalidated
+  (( $+commands[zoxide] )) || { ok "zoxide_live (skipped: no zoxide)"; return }
   local h=$(newhome) e=$TMPROOT/err.$RANDOM out
-  mkdir -p $h/.cache/zsh && : > $h/.cache/zsh/zoxide.zsh   # empty, newer than the binary
   out=$(_pty $h $h $e "$(S 'z=${+functions[z]}')")
-  [[ $(sentinel "$out" z) == 1 ]] && ok zoxide_cache_heal || fail zoxide_cache_heal "empty cache kept, no z"
+  if [[ $(sentinel "$out" z) != 1 ]]; then fail zoxide_live "no z function"
+  elif [[ -e $h/.cache/zsh/zoxide.zsh ]]; then fail zoxide_live "init cache written"
+  else ok zoxide_live; fi
 }
 
 # ---------------------------------------------------------------- runner
-typeset -a ALL=(syntax silent_start startup_time prompt missing_plugins home_symlink aliases_full no_glyphs debian_names no_tools docker_host ssh_agent no_extended_glob no_dead_vars no_network history_search vi_mode plugin_order fzf_once fzf_no_git z_completion compdump_fresh list_colors_no_fzf xdg_respected aliases_lean no_zwc fzf_tab_completion nav_keys comfort plugin_error_not_missing zoxide_cache_heal)
+typeset -a ALL=(syntax silent_start startup_time prompt missing_plugins home_symlink aliases_full no_glyphs no_tools ssh_agent no_extended_glob no_dead_vars clean_status no_global_rcs no_network history_search vi_mode plugin_order fzf_once fzf_no_git z_completion compdump_fresh list_colors_no_fzf xdg_respected aliases_lean no_zwc fzf_tab_completion nav_keys comfort plugin_error_not_missing zoxide_live local_status aliases_work no_leftovers)
 typeset -a todo=(${@:-$ALL})
 local c
 for c in $todo; do
